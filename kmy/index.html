@@ -263,6 +263,7 @@
   <!-- ③ 確認 -->
   <section id="step3" class="hide">
     <div class="alert"><b>📢</b><span>店家看不到這個頁面！請按下方「📋 複製訂單」，再貼到 LINE 傳給店家確認，最後以 LINE 上店家確認的為主。</span></div>
+    <div class="notice">🍽 餐點內容無法變更，只能幫您拿掉；建議您保留，可以分享給朋友享用 😊<br>⬆ 單點主餐在套餐供應日可以按「升級套餐」直接切換</div>
     <div class="card">
       <h2>🧾 訂位資訊</h2>
       <div id="sumHead"></div>
@@ -451,7 +452,7 @@ function lineDetail(line) {
     });
     out.push(`${shortGrp(g.n)}：${names.join("、")}`);
   });
-  if (line.note) out.push(`備註：${line.note}`);
+  if (line.note && isSavory(line.id)) out.push(`備註：${line.note}`);
   return out;
 }
 
@@ -576,56 +577,75 @@ function openBook(page = 1) {
 }
 
 /* ===== 選項彈窗 ===== */
-let modal = null; // {id, editIndex}
+// 飲料的甜度、冰塊（溫度）一律必選
+const reqOf = g => g.req || /甜度|溫度|冰塊|冰量/.test(g.n);
+// 只有鹹食可以備註（飲料、甜點不行）
+const NOT_SAVORY = /咖啡|茶|氣泡|冰沙|歐蕾|牛奶|奶蓋|奶昔|果汁|甜點|蛋糕/;
+const isSavory = id => { const c = catOfItem[id]; return !!c && !NOT_SAVORY.test(c.n); };
+const REMOVE_TIP = "餐點內容無法變更，只能幫您拿掉。\n建議您保留，可以分享給朋友享用 😊";
+// 單點主餐 → 可升級的套餐 {set: 套餐 id, gi: 主餐在第幾組, main: 套餐裡對應的主餐 id}
+// 肚肚的義大利麵、燉飯，單點和套餐內是不同編號，用名稱對應
+const UPG = {}, UPG_NAME = {};
+const normName = n => n.replace(/\(.*?\)|（.*?）/g, "").replace(/[*＊\s]/g, "").replace(/蕃/g, "番").replace("義大麵", "義大利麵");
+function buildUpgrades() {
+  M.cats.filter(c => catKind(c) === "set").forEach(c => c.items.forEach(sid => (M.items[sid].set || []).forEach((g, gi) => {
+    if (g.c.length <= g.num || !g.n.includes("主餐")) return;
+    g.c.forEach(([mid]) => {
+      (UPG[mid] = UPG[mid] || []).push({ set: sid, gi, main: mid });
+      UPG_NAME[normName(M.items[mid].n)] = mid;
+    });
+  })));
+}
+function upgradesOf(id) {
+  const it = M.items[id]; if (!it || it.set) return [];
+  const mid = UPG[id] ? id : UPG_NAME[normName(it.n)];
+  return (UPG[mid] || []).filter(u => itemOpen(u.set));
+}
+// 把單點的選項，依「選項名稱」對應到套餐內主餐的選項（對不到的就略過）
+function mapOpts(from, sel, to) {
+  if (from === to) return sel;
+  const out = {};
+  Object.entries(sel || {}).forEach(([gi, arr]) => {
+    const g = from.o?.[gi]; if (!g) return;
+    const tgi = (to.o || []).findIndex(x => x.n === g.n); if (tgi < 0) return;
+    const picks = arr.map(ci => to.o[tgi].c.findIndex(c => c[0] === g.c[ci]?.[0])).filter(i => i >= 0);
+    if (picks.length) out[tgi] = picks;
+  });
+  return out;
+}
+function upgLabel(u) {
+  const st = M.items[u.set];
+  const letter = (st.n.match(/([A-Z])\s*套餐/) || [])[1];
+  const extra = st.set.filter((g, gi) => gi !== u.gi).map(g => shortGrp(g.n).replace(/套餐|選擇/g, "")).join("＋");
+  return `${letter ? letter + " 套餐" : st.n}（${extra}）`;
+}
+
+let modal = null; // {id, up: 要升級的那一筆 index，-1 = 新增}
 function choiceChips(name, g, type) {
   return `<div class="chs">${g.c.map((c, ci) => `
     <label class="ch"><input type="${type}" name="${name}" value="${ci}"><span>${esc(c[0])}${c[1] ? `<small>+${c[1]}</small>` : ""}</span></label>`).join("")}</div>`;
 }
 function optsBlock(item, prefix) {
   return (item?.o || []).map((g, gi) => `
-    <div class="grp" data-g="${prefix}-${gi}" data-req="${g.req ? 1 : 0}" data-max="${g.multi ? g.max || 99 : 1}">
-      <div class="gt">${esc(g.n)} ${g.req ? '<span class="req">必選</span>' : `<span class="opt">${g.multi ? `可複選${g.max ? "・最多 " + g.max : ""}` : "選填"}</span>`}</div>
+    <div class="grp" data-g="${prefix}-${gi}" data-max="${g.multi ? g.max || 99 : 1}">
+      <div class="gt">${esc(g.n)} ${reqOf(g) ? '<span class="req">必選</span>' : `<span class="opt">${g.multi ? `可複選${g.max ? "・最多 " + g.max : ""}` : "選填"}</span>`}</div>
       ${choiceChips(`${prefix}-${gi}`, g, g.multi ? "checkbox" : "radio")}
     </div>`).join("");
 }
-function renderWhoChips() {
-  const v = $("#mWho").value.trim();
-  const names = [...new Set([...whoList(), S.booker].filter(Boolean))];
-  $("#whoChips").innerHTML = names.map(n => `<button type="button" class="${n === v ? "on" : ""}" data-n="${esc(n)}">${esc(n)}</button>`).join("");
-  $$("#whoChips button").forEach(b => b.onclick = () => { $("#mWho").value = b.dataset.n; $("#whoBox").classList.remove("err"); renderWhoChips(); });
+function setGroupsHTML(st, skip = -1) {
+  return st.set.map((g, gi) => {
+    if (gi === skip) return "";
+    if (g.c.length <= g.num) return `<div class="setgrp" data-sg="${gi}" data-fixed="1"><div class="gt">${esc(g.n)} <span class="opt">固定內容</span></div>
+      ${g.c.map(c => `<div class="fixed">・${esc(M.items[c[0]]?.n)}</div><div class="sub-o">${optsBlock(M.items[c[0]], `s${gi}-${c[0]}`)}</div>`).join("")}</div>`;
+    const type = g.num > 1 ? "checkbox" : "radio";
+    return `<div class="setgrp grp" data-sg="${gi}" data-num="${g.num}">
+      <div class="gt">${esc(g.n)} <span class="req">${g.num > 1 ? `選 ${g.num} 項` : "必選"}</span></div>
+      <div class="chs">${g.c.map(c => `<label class="ch"><input type="${type}" name="sg${gi}" value="${esc(c[0])}"><span>${esc(M.items[c[0]]?.n)}${c[1] ? `<small>+${c[1]}</small>` : ""}</span></label>`).join("")}</div>
+      <div class="sub-o" id="sub${gi}"></div></div>`;
+  }).join("");
 }
-function openItem(id, editIndex = -1) {
-  const it = M.items[id]; modal = { id, editIndex };
-  const edit = editIndex >= 0 ? S.lines[editIndex] : null;
-  $("#mName").innerHTML = `${esc(it.n)}<div class="d">${esc(it.d || "")}</div>`;
-  let html = `<div class="whobox" id="whoBox">
-      <div class="gt">👤 這份是誰的？ <span class="req">必填</span></div>
-      <input class="in" id="mWho" placeholder="輸入名字" maxlength="20" style="margin-top:6px">
-      <div class="whochips" id="whoChips"></div></div>`;
-  if (it.set) {
-    it.set.forEach((g, gi) => {
-      if (g.c.length <= g.num) {
-        html += `<div class="setgrp" data-sg="${gi}" data-fixed="1"><div class="gt">${esc(g.n)} <span class="opt">固定內容</span></div>
-          ${g.c.map(c => `<div class="fixed">・${esc(M.items[c[0]]?.n)}</div><div class="sub-o">${optsBlock(M.items[c[0]], `s${gi}-${c[0]}`)}</div>`).join("")}</div>`;
-      } else {
-        const type = g.num > 1 ? "checkbox" : "radio";
-        const choices = g.c;
-        html += `<div class="setgrp grp" data-sg="${gi}" data-num="${g.num}">
-          <div class="gt">${esc(g.n)} <span class="req">${g.num > 1 ? `選 ${g.num} 項` : "必選"}</span></div>
-          <div class="chs">${choices.map(c => `<label class="ch"><input type="${type}" name="sg${gi}" value="${esc(c[0])}"><span>${esc(M.items[c[0]]?.n)}${c[1] ? `<small>+${c[1]}</small>` : ""}</span></label>`).join("")}</div>
-          <div class="sub-o" id="sub${gi}"></div></div>`;
-      }
-    });
-  }
-  html += optsBlock(it, "m");
-  html += `<div class="grp"><div class="gt">備註 <span class="opt">選填</span></div><input class="in" id="mNote" placeholder="例如：不要洋蔥、晚點上" maxlength="100"></div>`;
-  $("#mBody").innerHTML = html;
-  $("#qty").textContent = 1;
-  $("#mWho").value = edit ? edit.who : (S.lastWho || "");
-  $("#mWho").oninput = () => { $("#whoBox").classList.remove("err"); renderWhoChips(); };
-  renderWhoChips();
-
-  $$("#mBody .setgrp[data-num]").forEach(sg => {
+function bindSetGroups(root) {
+  $$(".setgrp[data-num]", root).forEach(sg => {
     const gi = +sg.dataset.sg, num = +sg.dataset.num;
     sg.addEventListener("change", e => {
       if (e.target.name !== "sg" + gi) return;
@@ -635,29 +655,58 @@ function openItem(id, editIndex = -1) {
       sg.classList.remove("err"); updateModalPrice();
     });
   });
-  $("#mBody").addEventListener("change", onOptChange);
-
-  if (edit) {
-    $("#qty").textContent = edit.q; $("#mNote").value = edit.note || "";
-    (edit.s || []).forEach((picks, gi) => {
-      const sg = $(`#mBody .setgrp[data-sg="${gi}"]`);
-      if (sg && !sg.dataset.fixed) {
-        picks.forEach(pk => { const i = $$(`input[name=sg${gi}]`).find(x => x.value === pk.id); if (i) i.checked = true; });
-        const any = $(`input[name=sg${gi}]`); if (any) any.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      picks.forEach(pk => setOpts(`s${gi}-${pk.id}`, pk.o));
-    });
-    setOpts("m", edit.o);
+}
+function renderWhoChips() {
+  const v = $("#mWho").value.trim();
+  const names = [...new Set([...whoList(), S.booker].filter(Boolean))];
+  $("#whoChips").innerHTML = names.map(n => `<button type="button" class="${n === v ? "on" : ""}" data-n="${esc(n)}">${esc(n)}</button>`).join("");
+  $$("#whoChips button").forEach(b => b.onclick = () => { $("#mWho").value = b.dataset.n; $("#whoBox").classList.remove("err"); renderWhoChips(); });
+}
+// up >= 0：把第 up 筆單點升級成套餐（主餐內容不變，只選飲料/甜點）
+function openItem(id, up = -1) {
+  const it = M.items[id]; modal = { id, up };
+  const orig = up >= 0 ? S.lines[up] : null;
+  const ups = it.set ? [] : upgradesOf(id);
+  $("#mName").innerHTML = orig ? `⬆ 升級套餐：${esc(it.n)}<div class="d">主餐內容不變，選好飲料（甜點）就完成</div>` : `${esc(it.n)}<div class="d">${esc(it.d || "")}</div>`;
+  let html = orig
+    ? `<div class="whobox"><div class="gt">👤 ${esc(orig.who)} 的餐點</div>${lineDetail(orig).map(d => `<div class="muted">${esc(d)}</div>`).join("")}</div>`
+    : `<div class="whobox" id="whoBox">
+        <div class="gt">👤 這份是誰的？ <span class="req">必填</span></div>
+        <input class="in" id="mWho" placeholder="輸入名字" maxlength="20" style="margin-top:6px">
+        <div class="whochips" id="whoChips"></div></div>`;
+  if (it.set) html += setGroupsHTML(it);
+  if (ups.length) html += `
+    <div class="setgrp grp" id="upgGrp">
+      <div class="gt">⬆ 升級套餐 ${orig ? '<span class="req">必選</span>' : '<span class="opt">平日限定・可直接切換</span>'}</div>
+      <div class="chs">
+        ${orig ? "" : `<label class="ch"><input type="radio" name="upg" value="" checked><span>單點</span></label>`}
+        ${ups.map(u => `<label class="ch"><input type="radio" name="upg" value="${u.set}"><span>${esc(upgLabel(u))}<small>+${M.items[u.set].p}</small></span></label>`).join("")}
+      </div></div><div id="upgBox"></div>`;
+  if (!orig) {
+    html += optsBlock(it, "m");
+    if (isSavory(id)) html += `<div class="grp"><div class="gt">備註 <span class="opt">選填・限鹹食</span></div><input class="in" id="mNote" placeholder="例如：不要洋蔥、醬料分開" maxlength="100"></div>`;
+    html += `<p class="muted" style="margin-top:14px">⚠️ 加入後餐點內容無法變更，只能拿掉，請確認後再加入</p>`;
   }
+  $("#mBody").innerHTML = html;
+  $("#qty").textContent = orig ? orig.q : 1;
+  $(".stepper").classList.toggle("hide", !!orig);
+  if (!orig) {
+    $("#mWho").value = S.lastWho || "";
+    $("#mWho").oninput = () => { $("#whoBox").classList.remove("err"); renderWhoChips(); };
+    renderWhoChips();
+  }
+  bindSetGroups($("#mBody"));
+  $$("input[name=upg]").forEach(r => r.addEventListener("change", () => {
+    const u = ups.find(x => x.set === r.value);
+    $("#upgBox").innerHTML = u ? setGroupsHTML(M.items[u.set], u.gi) : "";
+    bindSetGroups($("#upgBox"));
+    $("#upgGrp").classList.remove("err");
+  }));
+  $("#mBody").addEventListener("change", onOptChange);
   updateModalPrice();
   $("#mask").classList.add("show"); $("#sheet").classList.add("show");
   $("#mBody").scrollTop = 0;
-  if (!$("#mWho").value) setTimeout(() => $("#mWho").focus(), 50);
-}
-function setOpts(prefix, sel) {
-  Object.entries(sel || {}).forEach(([gi, arr]) => arr.forEach(ci => {
-    const i = $(`#mBody input[name="${prefix}-${gi}"][value="${ci}"]`); if (i) i.checked = true;
-  }));
+  if (!orig && !$("#mWho").value) setTimeout(() => $("#mWho").focus(), 50);
 }
 function onOptChange(e) {
   const grp = e.target.closest(".grp[data-g]"); if (!grp) { updateModalPrice(); return; }
@@ -674,31 +723,54 @@ function readOpts(prefix, item) {
     const grp = $(`#mBody .grp[data-g="${prefix}-${gi}"]`); if (!grp) return;
     const v = $$("input:checked", grp).map(i => +i.value);
     if (v.length) sel[gi] = v;
-    if (g.req && !v.length) { grp.classList.add("err"); ok = false; }
+    if (reqOf(g) && !v.length) { grp.classList.add("err"); ok = false; }
   });
   return { sel, ok };
 }
+function readSetGroups(st, fixedPick) {
+  let ok = true;
+  const s = st.set.map((g, gi) => {
+    if (fixedPick && gi === fixedPick.gi) return [fixedPick.pick];
+    const sg = $(`#mBody .setgrp[data-sg="${gi}"]`);
+    if (!sg) { ok = false; return []; }
+    const ids = sg.dataset.fixed ? g.c.map(c => c[0]) : $$(`input[name=sg${gi}]:checked`, sg).map(i => i.value);
+    if (!sg.dataset.fixed && ids.length !== g.num) { sg.classList.add("err"); ok = false; }
+    return ids.map(id => { const r = readOpts(`s${gi}-${id}`, M.items[id]); ok = ok && r.ok; return { id, o: r.sel }; });
+  });
+  return { s, ok };
+}
 function readModal() {
   const it = M.items[modal.id]; let ok = true;
-  const who = $("#mWho").value.trim().slice(0, 20);
+  const orig = modal.up >= 0 ? S.lines[modal.up] : null;
+  const who = orig ? orig.who : $("#mWho").value.trim().slice(0, 20);
   if (!who) { $("#whoBox").classList.add("err"); ok = false; }
-  const line = { who, id: modal.id, q: +$("#qty").textContent };
+  const q = +$("#qty").textContent;
+  let line;
   if (it.set) {
-    line.s = it.set.map((g, gi) => {
-      const sg = $(`#mBody .setgrp[data-sg="${gi}"]`);
-      const ids = sg.dataset.fixed ? g.c.map(c => c[0]) : $$(`input[name=sg${gi}]:checked`, sg).map(i => i.value);
-      if (!sg.dataset.fixed && ids.length !== g.num) { sg.classList.add("err"); ok = false; }
-      return ids.map(id => { const r = readOpts(`s${gi}-${id}`, M.items[id]); ok = ok && r.ok; return { id, o: r.sel }; });
-    });
+    const r = readSetGroups(it); ok = ok && r.ok;
+    line = { who, id: modal.id, q, o: {}, s: r.s };
+  } else {
+    let mainO = orig ? orig.o : null;
+    if (!orig) { const r = readOpts("m", it); ok = ok && r.ok; mainO = r.sel; }
+    const upTo = $("input[name=upg]:checked")?.value || "";
+    const u = upgradesOf(modal.id).find(x => x.set === upTo);
+    if (u) {
+      const r = readSetGroups(M.items[u.set], { gi: u.gi, pick: { id: u.main, o: mapOpts(it, mainO, M.items[u.main]) } }); ok = ok && r.ok;
+      line = { who, id: u.set, q, o: {}, s: r.s };
+    } else {
+      if (orig) { $("#upgGrp")?.classList.add("err"); ok = false; }
+      line = { who, id: modal.id, q, o: mainO };
+    }
   }
-  const r = readOpts("m", it); ok = ok && r.ok; line.o = r.sel;
-  const note = $("#mNote").value.trim(); if (note) line.note = note.slice(0, 100);
+  const noteEl = $("#mNote");
+  const note = orig ? orig.note : noteEl?.value.trim().slice(0, 100);
+  if (note) line.note = note;
   return { line, ok };
 }
 function updateModalPrice() {
   if (!modal) return;
   const { line } = readModal(); $$("#mBody .err").forEach(e => e.classList.remove("err"));
-  $("#mAdd").textContent = `${modal.editIndex >= 0 ? "更新" : "加入"}・${money(linePrice(line))}`;
+  $("#mAdd").textContent = `${modal.up >= 0 ? "確認升級" : "加入"}・${money(linePrice(line))}`;
 }
 function closeModal() { modal = null; $("#mask").classList.remove("show"); $("#sheet").classList.remove("show"); $("#mBody").removeEventListener("change", onOptChange); }
 function bindModal() {
@@ -709,12 +781,12 @@ function bindModal() {
     const { line, ok } = readModal();
     if (!ok) {
       const e = $("#mBody .err"); e?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast(!line.who ? "請輸入這份餐點是誰的" : "還有必選的項目沒選喔"); return;
+      toast(!line.who ? "請輸入這份餐點是誰的" : "還有必選的項目沒選喔（飲料的甜度、冰塊都要選）"); return;
     }
-    const edit = modal.editIndex >= 0;
-    if (edit) S.lines[modal.editIndex] = line; else S.lines.push(line);
+    const up = modal.up >= 0;
+    if (up) S.lines[modal.up] = line; else S.lines.push(line);
     S.lastWho = line.who; save(); closeModal();
-    toast(edit ? "已更新" : `✅ ${line.who}：${M.items[line.id].n} ×${line.q}`);
+    toast(up ? `⬆ 已升級成${M.items[line.id].n}` : `✅ ${line.who}：${M.items[line.id].n} ×${line.q}`);
     if (step === 2) renderOrder(); else renderSummary();
   };
 }
@@ -761,7 +833,7 @@ function renderSummary() {
             <div class="ops">
               <button data-a="minus" data-l="${li}">−</button>
               <button data-a="plus" data-l="${li}">＋</button>
-              ${it ? `<button data-a="edit" data-l="${li}">修改</button>` : ""}
+              ${ok && !it.set && upgradesOf(l.id).length ? `<button data-a="up" data-l="${li}">⬆ 升級套餐</button>` : ""}
               <button data-a="del" data-l="${li}">🗑</button>
             </div></div>
           <div class="pr">${ok ? money(linePrice(l)) : "—"}</div>
@@ -777,9 +849,9 @@ function renderSummary() {
   $$("#tabPeople .ops button").forEach(b => b.onclick = () => {
     const li = +b.dataset.l, l = S.lines[li];
     if (b.dataset.a === "plus") l.q = Math.min(99, l.q + 1);
-    if (b.dataset.a === "minus") { if (l.q > 1) l.q--; else S.lines.splice(li, 1); }
-    if (b.dataset.a === "del") S.lines.splice(li, 1);
-    if (b.dataset.a === "edit") { openItem(l.id, li); return; }
+    if (b.dataset.a === "minus" && l.q > 1) { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉 1 份「${M.items[l.id]?.n || "餐點"}」嗎？`)) return; l.q--; }
+    else if (b.dataset.a === "minus" || b.dataset.a === "del") { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉「${M.items[l.id]?.n || "餐點"}」×${l.q} 嗎？`)) return; S.lines.splice(li, 1); }
+    if (b.dataset.a === "up") { openItem(l.id, li); return; }
     save(); renderSummary();
   });
 
@@ -881,6 +953,7 @@ async function init() {
     $("#menuInfo").textContent = "菜單載入失敗，請重新整理"; return;
   }
   M.cats.forEach(c => c.items.forEach(id => { if (!catOfItem[id]) catOfItem[id] = c; }));
+  buildUpgrades();
   $("#menuInfo").textContent = `菜單同步自肚肚線上點餐・最後更新 ${M.updated}`;
   try {
     const raw = localStorage.getItem(STORE_KEY) || localStorage.getItem("kmy-order-v1");
