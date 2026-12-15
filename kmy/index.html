@@ -316,7 +316,6 @@
 /* ===== 規則設定 ===== */
 const SET_DAYS = [1, 2, 3, 4, 5]; // 套餐：平日限定（星期一～五，0=日）
 const LUNCH = { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" };  // 商業午餐：平日 11:00-14:00
-const BURGER_FROM = "14:00";     // 美式漢堡：平日 14:00 後，週六日全天（依紙本菜單）
 const CLEAN_FEE = 0.10;          // 清潔費 10%
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 const STORE_KEY = "kmy-order-v2";
@@ -376,20 +375,17 @@ function clean(x) {
 /* ===== 日期 / 供應規則 ===== */
 function dayOf(date) { if (!date) return null; const [y, m, d] = date.split("-").map(Number); return new Date(y, m - 1, d).getDay(); }
 const fmtDate = date => { if (!date) return ""; const [y, m, d] = date.split("-"); return `${y}/${m}/${d}（${WEEK[dayOf(date)]}）`; };
-const isWeekday = wd => wd >= 1 && wd <= 5;
 function catKind(cat) {
   if (!cat) return "";
   if (cat.n.includes("商業午餐")) return "lunch";
   if (cat.n.includes("套餐") && !cat.n.includes("寵物")) return "set";
-  if (cat.n.includes("漢堡")) return "burger";
   return "";
 }
-const KIND_TAG = { set: "平日限定", lunch: "平日 11:00–14:00", burger: "平日 14:00 後・週末全天" };
+const KIND_TAG = { set: "平日限定", lunch: "平日 11:00–14:00" };
 function kindOpen(kind, wd, time) {
   const t = time ? toMin(time) : null;
   if (kind === "set") return wd !== null && SET_DAYS.includes(wd);
   if (kind === "lunch") return wd !== null && LUNCH.days.includes(wd) && (t === null || (t >= toMin(LUNCH.from) && t < toMin(LUNCH.to)));
-  if (kind === "burger") return wd === null || !isWeekday(wd) || t === null || t >= toMin(BURGER_FROM);
   return true;
 }
 const catOpen = cat => kindOpen(catKind(cat), dayOf(S.date), S.time);
@@ -397,15 +393,14 @@ const catOfItem = {};
 const itemOpen = id => !!M.items[id] && (!catOfItem[id] || catOpen(catOfItem[id]));
 function lineOK(l) {
   if (!itemOpen(l.id)) return false;
-  return (l.s || []).every(g => g.every(pk => !!M.items[pk.id] && (catKind(catOfItem[pk.id]) !== "burger" || catOpen(catOfItem[pk.id]))));
+  return (l.s || []).every(g => g.every(pk => !!M.items[pk.id]));
 }
 function whyBad(l) {
   if (!M.items[l.id]) return "店家已下架";
   const k = catKind(catOfItem[l.id]);
   if (k === "set") return "套餐平日限定（星期一～五）";
   if (k === "lunch") return "商業午餐只在平日 11:00–14:00 供應";
-  if (k === "burger") return "漢堡平日 14:00 後才供應";
-  return "套餐內有此時段不供應的品項（漢堡平日 14:00 後）";
+  return "套餐內有已下架的品項";
 }
 
 /* ===== 價格 ===== */
@@ -495,9 +490,9 @@ function fillTimes() {
 function renderDay() {
   const wd = dayOf(S.date);
   const days = [1, 2, 3, 4, 5, 6, 0];
-  const row = (label, kind) => `<span class="k">${label}</span>` + days.map(d => `<span class="c ${kindOpen(kind, d, null) && (kind !== "lunch" || LUNCH.days.includes(d)) ? "y" : ""}">${kind === "lunch" && LUNCH.days.includes(d) ? "11-14" : kind === "burger" && isWeekday(d) ? "14後" : kindOpen(kind, d, null) ? "✓" : "—"}</span>`).join("");
+  const row = (label, kind) => `<span class="k">${label}</span>` + days.map(d => `<span class="c ${kindOpen(kind, d, null) && (kind !== "lunch" || LUNCH.days.includes(d)) ? "y" : ""}">${kind === "lunch" && LUNCH.days.includes(d) ? "11-14" : kindOpen(kind, d, null) ? "✓" : "—"}</span>`).join("");
   $("#rules").innerHTML = `<span></span>` + days.map(d => `<span class="h ${d === wd ? "cur" : ""}">${WEEK[d]}</span>`).join("")
-    + row("🍱 套餐", "set") + row("💼 商業午餐", "lunch") + row("🍔 漢堡", "burger");
+    + row("🍱 套餐", "set") + row("💼 商業午餐", "lunch");
   const b = $("#daybadge");
   if (wd === null) { b.innerHTML = `<div class="daybadge no"><b>🗓</b><div>選擇日期後，會自動判斷有沒有套餐</div></div>`; return; }
   const lunch = kindOpen("lunch", wd, S.time);
@@ -614,8 +609,7 @@ function openItem(id, editIndex = -1) {
           ${g.c.map(c => `<div class="fixed">・${esc(M.items[c[0]]?.n)}</div><div class="sub-o">${optsBlock(M.items[c[0]], `s${gi}-${c[0]}`)}</div>`).join("")}</div>`;
       } else {
         const type = g.num > 1 ? "checkbox" : "radio";
-        // 套餐裡的漢堡也要遵守「平日 14:00 後」
-        const choices = g.c.filter(c => catKind(catOfItem[c[0]]) !== "burger" || catOpen(catOfItem[c[0]]));
+        const choices = g.c;
         html += `<div class="setgrp grp" data-sg="${gi}" data-num="${g.num}">
           <div class="gt">${esc(g.n)} <span class="req">${g.num > 1 ? `選 ${g.num} 項` : "必選"}</span></div>
           <div class="chs">${choices.map(c => `<label class="ch"><input type="${type}" name="sg${gi}" value="${esc(c[0])}"><span>${esc(M.items[c[0]]?.n)}${c[1] ? `<small>+${c[1]}</small>` : ""}</span></label>`).join("")}</div>
