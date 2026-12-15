@@ -1,0 +1,48 @@
+name: 金茂宜菜單自動更新
+
+on:
+  schedule:
+    # 每 3 小時抓一次（UTC 時間，台灣時間 +8）
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "kmy/update_menu.py"
+      - ".github/workflows/kmy-menu.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kmy-menu
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 抓最新菜單
+        run: python3 kmy/update_menu.py
+
+      - name: 有變動才 commit
+        run: |
+          if git diff --quiet -- kmy/menu.json; then
+            echo "菜單沒有變動"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kmy/menu.json
+          git commit -m "金茂宜菜單自動更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
