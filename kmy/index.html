@@ -27,6 +27,9 @@
   .brand small { font-weight: 500; font-size: 13px; opacity: .75; margin-left: 6px; }
   .sub { font-size: 12.5px; opacity: .7; margin-top: 2px; }
 
+  .sync { font-size: 12.5px; margin-top: 6px; display: flex; gap: 8px; align-items: center; }
+  .sync:empty { display: none; }
+  .sync button { border: 0; border-radius: 999px; background: rgba(255,255,255,.15); color: #fff; font-size: 12px; padding: 3px 10px; }
   .steps { display: flex; gap: 6px; margin-top: 14px; }
   .steps button { flex: 1; border: 0; border-radius: 999px; padding: 7px 4px; font-size: 13px;
     background: rgba(255,255,255,.1); color: #e9d9c6; }
@@ -204,6 +207,7 @@
   <div class="wrap">
     <div class="brand">金茂宜咖啡<small>蘆洲店 · 多人訂位點餐</small></div>
     <div class="sub" id="menuInfo">菜單載入中…</div>
+    <div class="sync" id="sync"></div>
     <div class="steps">
       <button data-go="1" class="on">① 訂位資訊</button>
       <button data-go="2">② 大家點餐</button>
@@ -320,6 +324,8 @@ const LUNCH = { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" };  // 商業�
 const CLEAN_FEE = 0.10;          // 清潔費 10%
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 const STORE_KEY = "kmy-order-v2";
+// 共用訂單：Firebase Realtime Database 網址（空白 = 只存在自己手機）
+const DB_URL = "";
 // 分類名稱 → 紙本菜單第幾頁
 const PAGE_OF = [["商業午餐", 1], ["套餐", 2], ["早午餐", 2], ["漢堡", 3], ["義大利麵", 4], ["燉飯", 4], ["歐姆蛋", 5],
   ["炸物", 6], ["沙拉", 6], ["例湯", 6], ["薄餅", 7], ["三明治", 7], ["披薩", 8], ["單品咖啡", 9], ["義式咖啡", 10],
@@ -347,6 +353,115 @@ let step = 1;
 
 const blank = () => ({ v: 2, booker: "", date: "", time: "", size: 2, lastWho: "", lines: [] });
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+// 依時間排序的唯一編號（多支手機同時加點也不會撞號）
+function newKey() {
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return Date.now().toString(36).padStart(9, "0") + [...r].map(b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+}
+const lineByKey = k => S.lines.find(l => l.k === k);
+
+/* ===== 共用訂單（Firebase 即時同步） =====
+   orders/{G}/info  = 訂位人、日期、時間、人數
+   orders/{G}/lines = { key: 一份餐點 }
+   每份餐點各自一個 key，大家同時加點、拿掉都不會互相蓋掉 */
+let G = null, ES = null, T = null, online = false;
+const cloud = () => !!(DB_URL && G);
+const dbUrl = path => `${DB_URL}/orders/${G}${path}.json`;
+async function dbSend(method, path, body) {
+  try {
+    const r = await fetch(dbUrl(path), { method, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+  } catch { toast("⚠️ 網路不穩，這個變更可能沒存到，請重新整理確認"); }
+}
+function setInfo(patch) {
+  Object.assign(S, patch); save();
+  if (cloud()) dbSend("PATCH", "/info", patch);
+}
+const wire = l => { const { k, ...rest } = l; return rest; };
+function addLine(line) {
+  line.k = newKey(); S.lines.push(line); save();
+  if (cloud()) dbSend("PUT", `/lines/${line.k}`, wire(line));
+}
+function putLine(line) {
+  const i = S.lines.findIndex(l => l.k === line.k); if (i < 0) return;
+  S.lines[i] = line; save();
+  if (cloud()) dbSend("PUT", `/lines/${line.k}`, wire(line));
+}
+function removeLine(k) {
+  S.lines = S.lines.filter(l => l.k !== k); save();
+  if (cloud()) dbSend("DELETE", `/lines/${k}`);
+}
+function groupLink() { return `${location.origin}${location.pathname}?g=${G}`; }
+async function createGroup() {
+  G = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+  const { booker, date, time, size } = S;
+  const lines = Object.fromEntries(S.lines.map(l => [l.k, wire(l)]));
+  const r = await fetch(dbUrl(""), { method: "PUT", body: JSON.stringify({ info: { booker, date, time, size }, lines, created: { ".sv": "timestamp" } }) }).catch(() => null);
+  if (!r || !r.ok) { G = null; toast("⚠️ 共用訂單建立失敗，請檢查網路"); return false; }
+  localStorage.setItem("kmy-group", G);
+  history.replaceState(null, "", `?g=${G}`);
+  connect(); return true;
+}
+// 套用 Firebase 串流事件（put = 覆蓋、patch = 合併）
+function applyAt(path, data, merge) {
+  const parts = path.split("/").filter(Boolean);
+  if (!parts.length) { T = merge ? { ...(T || {}), ...data } : data; return; }
+  T = T || {};
+  let node = T;
+  parts.slice(0, -1).forEach(p => { node[p] = node[p] && typeof node[p] === "object" ? node[p] : {}; node = node[p]; });
+  const last = parts[parts.length - 1];
+  if (merge) node[last] = { ...(node[last] || {}), ...data };
+  else if (data === null) delete node[last];
+  else node[last] = data;
+}
+function fromTree() {
+  const info = T?.info || {};
+  const lines = Object.entries(T?.lines || {}).sort(([a], [b]) => a < b ? -1 : 1).map(([k, l]) => ({ ...l, k }));
+  const lastWho = S.lastWho;
+  S = clean({ ...info, lines }); S.lastWho = lastWho; save();
+}
+let firstLoad = null;
+function connect() {
+  ES?.close(); T = null; setOnline(false);
+  return new Promise(res => {
+    firstLoad = res;
+    ES = new EventSource(dbUrl(""));
+    const on = (merge) => e => {
+      const { path, data } = JSON.parse(e.data);
+      applyAt(path, data, merge); setOnline(true);
+      if (firstLoad) { firstLoad(!!T); firstLoad = null; }
+      fromTree(); scheduleRefresh();
+    };
+    ES.addEventListener("put", on(false));
+    ES.addEventListener("patch", on(true));
+    ES.onerror = () => setOnline(false);
+    setTimeout(() => { if (firstLoad) { firstLoad(false); firstLoad = null; } }, 8000);
+  });
+}
+function setOnline(v) { online = v; renderSync(); }
+function renderSync() {
+  const el = $("#sync"); if (!el) return;
+  if (!DB_URL) { el.innerHTML = ""; return; }
+  el.innerHTML = !G ? `📱 開始點餐後會建立共用訂單`
+    : online ? `🟢 共用訂單・即時同步中 <button id="shareG">🔗 分享連結</button>` : `🟡 連線中…`;
+  $("#shareG")?.addEventListener("click", invite);
+}
+// 別人改了訂單 → 重畫目前的畫面（輸入中的欄位不動）
+let refreshT = 0;
+function scheduleRefresh() {
+  clearTimeout(refreshT);
+  refreshT = setTimeout(() => {
+    if (step === 1) {
+      const a = document.activeElement;
+      if (a !== $("#booker")) $("#booker").value = S.booker;
+      if (a !== $("#date")) $("#date").value = S.date;
+      if (a !== $("#size")) $("#size").value = S.size;
+      if (a !== $("#time")) { fillTimes(); $("#time").value = S.time; }
+      renderDay();
+    } else if (step === 2) renderOrderStatus();
+    else if (step === 3) renderSummary();
+  }, 120);
+}
 
 // 整理外來資料（localStorage 或邀請連結），擋掉壞資料；也相容舊版「people」格式
 function clean(x) {
@@ -357,6 +472,7 @@ function clean(x) {
     return r;
   };
   const line = (l, who) => ({
+    k: /^[\w-]{6,30}$/.test(l?.k) ? l.k : newKey(),
     who: str(who ?? l?.who, 20) || "未命名", id: str(l?.id, 20), q: Math.min(99, Math.max(1, parseInt(l?.q) || 1)), o: sel(l?.o),
     ...(Array.isArray(l?.s) ? { s: l.s.map(g => Array.isArray(g) ? g.map(pk => ({ id: str(pk?.id, 20), o: sel(pk?.o) })) : []) } : {}),
     ...(l?.note ? { note: str(l.note, 100) } : {}),
@@ -506,11 +622,15 @@ function bindStep1() {
   $("#size").innerHTML = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}">${i + 1} 位</option>`).join("");
   $("#booker").value = S.booker; $("#date").value = S.date; $("#size").value = S.size;
   fillTimes(); $("#time").value = S.time; renderDay();
-  $("#booker").oninput = e => { S.booker = e.target.value.trim().slice(0, 20); save(); };
-  $("#date").onchange = e => { S.date = e.target.value; fillTimes(); renderDay(); save(); warnUnavailable(); };
-  $("#time").onchange = e => { S.time = e.target.value; renderDay(); save(); warnUnavailable(); };
-  $("#size").onchange = e => { S.size = +e.target.value; save(); };
-  $("#toStep2").onclick = () => go(2);
+  $("#booker").oninput = e => setInfo({ booker: e.target.value.trim().slice(0, 20) });
+  $("#date").onchange = e => { const old = S.time; setInfo({ date: e.target.value }); fillTimes(); if (S.time !== old) setInfo({ time: S.time }); renderDay(); warnUnavailable(); };
+  $("#time").onchange = e => { setInfo({ time: e.target.value }); renderDay(); warnUnavailable(); };
+  $("#size").onchange = e => setInfo({ size: +e.target.value });
+  $("#toStep2").onclick = async () => {
+    if (!validStep1()) return;
+    if (DB_URL && !G) { $("#toStep2").disabled = true; const ok = await createGroup(); $("#toStep2").disabled = false; if (!ok) return; }
+    go(2);
+  };
 }
 function warnUnavailable() {
   const n = S.lines.filter(l => !lineOK(l)).length;
@@ -521,6 +641,21 @@ function warnUnavailable() {
 function renderBar() {
   const g = grand(), n = okLines().reduce((a, l) => a + l.q, 0);
   $("#barSum").innerHTML = `${whoList().length} 人・${n} 份<br>含清潔費 <b>${money(g.due)}</b>`;
+}
+// 只更新上方狀態、人名、徽章數字（別人加點時用，不重畫整個菜單）
+function renderOrderStatus() {
+  renderBar();
+  const ws = whoList();
+  $("#whoRow").innerHTML = ws.length ? ws.map(w => `<span>👤 ${esc(w)} ${money(payOf(w).sub)}</span>`).join("") : `<span>還沒有人點餐，按「＋」開始</span>`;
+  const counts = {};
+  S.lines.forEach(l => counts[l.id] = (counts[l.id] || 0) + l.q);
+  $$("#menu .item").forEach(el => {
+    const n = counts[el.dataset.id] || 0, plus = $(".plus", el);
+    let i = $("i", plus);
+    if (!n) { i?.remove(); return; }
+    if (!i) { i = document.createElement("i"); plus.appendChild(i); }
+    i.textContent = n;
+  });
 }
 function renderOrder() {
   renderBar();
@@ -662,10 +797,10 @@ function renderWhoChips() {
   $("#whoChips").innerHTML = names.map(n => `<button type="button" class="${n === v ? "on" : ""}" data-n="${esc(n)}">${esc(n)}</button>`).join("");
   $$("#whoChips button").forEach(b => b.onclick = () => { $("#mWho").value = b.dataset.n; $("#whoBox").classList.remove("err"); renderWhoChips(); });
 }
-// up >= 0：把第 up 筆單點升級成套餐（主餐內容不變，只選飲料/甜點）
-function openItem(id, up = -1) {
+// up = 某一份單點的 key：把它升級成套餐（主餐內容不變，只選飲料/甜點）
+function openItem(id, up = "") {
   const it = M.items[id]; modal = { id, up };
-  const orig = up >= 0 ? S.lines[up] : null;
+  const orig = up ? lineByKey(up) : null;
   const ups = it.set ? [] : upgradesOf(id);
   $("#mName").innerHTML = orig ? `⬆ 升級套餐：${esc(it.n)}<div class="d">主餐內容不變，選好飲料（甜點）就完成</div>` : `${esc(it.n)}<div class="d">${esc(it.d || "")}</div>`;
   let html = orig
@@ -741,7 +876,7 @@ function readSetGroups(st, fixedPick) {
 }
 function readModal() {
   const it = M.items[modal.id]; let ok = true;
-  const orig = modal.up >= 0 ? S.lines[modal.up] : null;
+  const orig = modal.up ? lineByKey(modal.up) : null;
   const who = orig ? orig.who : $("#mWho").value.trim().slice(0, 20);
   if (!who) { $("#whoBox").classList.add("err"); ok = false; }
   const q = +$("#qty").textContent;
@@ -770,7 +905,7 @@ function readModal() {
 function updateModalPrice() {
   if (!modal) return;
   const { line } = readModal(); $$("#mBody .err").forEach(e => e.classList.remove("err"));
-  $("#mAdd").textContent = `${modal.up >= 0 ? "確認升級" : "加入"}・${money(linePrice(line))}`;
+  $("#mAdd").textContent = `${modal.up ? "確認升級" : "加入"}・${money(linePrice(line))}`;
 }
 function closeModal() { modal = null; $("#mask").classList.remove("show"); $("#sheet").classList.remove("show"); $("#mBody").removeEventListener("change", onOptChange); }
 function bindModal() {
@@ -783,9 +918,11 @@ function bindModal() {
       const e = $("#mBody .err"); e?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast(!line.who ? "請輸入這份餐點是誰的" : "還有必選的項目沒選喔（飲料的甜度、冰塊都要選）"); return;
     }
-    const up = modal.up >= 0;
-    if (up) S.lines[modal.up] = line; else S.lines.push(line);
-    S.lastWho = line.who; save(); closeModal();
+    const up = !!modal.up;
+    if (up && !lineByKey(modal.up)) { closeModal(); toast("這份餐點已經被拿掉了"); return; }
+    S.lastWho = line.who;
+    if (up) putLine({ ...line, k: modal.up }); else addLine(line);
+    closeModal();
     toast(up ? `⬆ 已升級成${M.items[line.id].n}` : `✅ ${line.who}：${M.items[line.id].n} ×${line.q}`);
     if (step === 2) renderOrder(); else renderSummary();
   };
@@ -821,7 +958,7 @@ function renderSummary() {
   // 每人金額
   const rows = ws.map(w => { const p = payOf(w); return `<tr><td>👤 ${esc(w)}</td><td>${money(p.sub)}</td><td>${money(p.fee)}</td><td class="due">${money(p.due)}</td></tr>`; }).join("");
   const detail = ws.map(w => {
-    const idx = S.lines.map((l, i) => [l, i]).filter(([l]) => l.who === w);
+    const idx = S.lines.filter(l => l.who === w).map(l => [l, l.k]);
     const p = payOf(w);
     return `<div class="card pcard">
       <div class="ph"><span>👤 ${esc(w)}</span><span>${money(p.due)} <small>含清潔費</small></span></div>
@@ -831,10 +968,10 @@ function renderSummary() {
             ${!ok ? `<div class="bad-tip">⚠️ ${whyBad(l)}，不列入合計</div>` : ""}
             ${lineDetail(l).map(d => `<div class="dt">${esc(d)}</div>`).join("")}
             <div class="ops">
-              <button data-a="minus" data-l="${li}">−</button>
-              <button data-a="plus" data-l="${li}">＋</button>
-              ${ok && !it.set && upgradesOf(l.id).length ? `<button data-a="up" data-l="${li}">⬆ 升級套餐</button>` : ""}
-              <button data-a="del" data-l="${li}">🗑</button>
+              <button data-a="minus" data-k="${li}">−</button>
+              <button data-a="plus" data-k="${li}">＋</button>
+              ${ok && !it.set && upgradesOf(l.id).length ? `<button data-a="up" data-k="${li}">⬆ 升級套餐</button>` : ""}
+              <button data-a="del" data-k="${li}">🗑</button>
             </div></div>
           <div class="pr">${ok ? money(linePrice(l)) : "—"}</div>
         </div>`; }).join("")}
@@ -847,12 +984,13 @@ function renderSummary() {
         <tfoot><tr><td>合計</td><td>${money(g.sub)}</td><td>${money(g.fee)}</td><td class="due">${money(g.due)}</td></tr></tfoot></table>
     </div>${detail}` : `<div class="card"><p class="empty">還沒有人點餐</p></div>`;
   $$("#tabPeople .ops button").forEach(b => b.onclick = () => {
-    const li = +b.dataset.l, l = S.lines[li];
-    if (b.dataset.a === "plus") l.q = Math.min(99, l.q + 1);
-    if (b.dataset.a === "minus" && l.q > 1) { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉 1 份「${M.items[l.id]?.n || "餐點"}」嗎？`)) return; l.q--; }
-    else if (b.dataset.a === "minus" || b.dataset.a === "del") { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉「${M.items[l.id]?.n || "餐點"}」×${l.q} 嗎？`)) return; S.lines.splice(li, 1); }
-    if (b.dataset.a === "up") { openItem(l.id, li); return; }
-    save(); renderSummary();
+    const l = lineByKey(b.dataset.k); if (!l) return;
+    const name = M.items[l.id]?.n || "餐點";
+    if (b.dataset.a === "up") { openItem(l.id, l.k); return; }
+    if (b.dataset.a === "plus") putLine({ ...l, q: Math.min(99, l.q + 1) });
+    else if (b.dataset.a === "minus" && l.q > 1) { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉 1 份「${name}」嗎？`)) return; putLine({ ...l, q: l.q - 1 }); }
+    else { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉「${name}」×${l.q} 嗎？`)) return; removeLine(l.k); }
+    renderSummary();
   });
 
   // 餐點統計
@@ -926,6 +1064,13 @@ async function unpack(s) {
 }
 async function invite() {
   if (!validStep1()) { go(1); return; }
+  if (DB_URL) {
+    if (!G && !(await createGroup())) return;
+    const text = `🍽 ${S.booker} 約大家 ${fmtDate(S.date)} ${S.time} 在金茂宜咖啡吃飯！\n點這個連結一起點餐，大家看到的是同一張訂單（每份都要寫名字）：\n${groupLink()}`;
+    if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; } }
+    copy(text, "🔗 共用訂單連結已複製，貼到 LINE 群組吧");
+    return;
+  }
   const { lastWho, ...share } = S;
   const url = location.origin + location.pathname + "#o=" + await pack(share);
   const text = `🍽 ${S.booker} 約大家 ${fmtDate(S.date)} ${S.time} 在金茂宜咖啡吃飯！\n點連結加入自己的餐點（每份都要寫名字），點完按「🔗 邀請」把新連結傳回群組：\n${url}`;
@@ -944,6 +1089,13 @@ async function loadFromHash() {
   } catch { toast("邀請連結壞掉了，請對方重新分享"); return false; }
 }
 
+function leaveGroup() {
+  ES?.close(); ES = null; G = null; T = null; online = false;
+  localStorage.removeItem("kmy-group");
+  history.replaceState(null, "", location.pathname);
+  S = blank(); save(); renderSync();
+}
+
 /* ===== 啟動 ===== */
 async function init() {
   try {
@@ -959,7 +1111,22 @@ async function init() {
     const raw = localStorage.getItem(STORE_KEY) || localStorage.getItem("kmy-order-v1");
     S = clean(JSON.parse(raw || "null"));
   } catch { S = blank(); }
-  const fromLink = await loadFromHash();
+  let fromLink = await loadFromHash();
+  if (DB_URL) {
+    const qg = new URLSearchParams(location.search).get("g");
+    const g = /^[a-z2-9]{12}$/.test(qg || "") ? qg : localStorage.getItem("kmy-group");
+    if (g) {
+      G = g; localStorage.setItem("kmy-group", G); history.replaceState(null, "", `?g=${G}`);
+      $("#menuInfo").textContent = "共用訂單載入中…";
+      const found = await connect();
+      $("#menuInfo").textContent = `菜單同步自肚肚線上點餐・最後更新 ${M.updated}`;
+      if (!found && !T) {
+        if (online) { toast("找不到這張共用訂單，可能已被刪除，幫你開一張新的"); leaveGroup(); }
+        else toast("⚠️ 連不上共用訂單，請檢查網路後重新整理");
+      } else fromLink = true;
+    }
+  }
+  renderSync();
   bindStep1(); bindModal();
   $$(".steps button").forEach(b => b.onclick = () => go(+b.dataset.go));
   $$(".tabs button").forEach(b => b.onclick = () => {
@@ -977,8 +1144,8 @@ async function init() {
   $("#lineShare").onclick = () => { location.href = "https://line.me/R/msg/text/?" + encodeURIComponent(orderText()); };
   $("#printBtn").onclick = () => window.print();
   $("#resetAll").onclick = () => {
-    if (!confirm("確定清空整張訂單？")) return;
-    S = blank(); save(); bindStep1(); go(1);
+    if (!confirm(cloud() ? "確定離開這張共用訂單、重新開一單？\n（大家的點餐還會留在原本的連結）" : "確定清空整張訂單？")) return;
+    leaveGroup(); bindStep1(); go(1);
   };
   go(fromLink && validStep1(true) ? 2 : 1);
 }
