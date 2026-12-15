@@ -140,6 +140,8 @@
   .ch input:disabled + span { opacity: .4; }
   .setgrp { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
   .setgrp > .gt { font-size: 15px; }
+  .setgrp.upg { background: var(--ok-bg); border-color: #b9dcc6; }
+  .setgrp.upg > .gt { color: var(--ok); }
   .fixed { font-size: 14px; }
   .sub-o { margin: 4px 0 0 6px; padding-left: 10px; border-left: 3px solid #f1ebe2; }
   .stepper { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: 12px; }
@@ -731,10 +733,39 @@ function buildUpgrades() {
     });
   })));
 }
-function upgradesOf(id) {
+// anyDay = true：不管今天有沒有供應套餐（用來提示「平日才能升級」）
+function upgradesOf(id, anyDay = false) {
   const it = M.items[id]; if (!it || it.set) return [];
   const mid = UPG[id] ? id : UPG_NAME[normName(it.n)];
-  return (UPG[mid] || []).filter(u => itemOpen(u.set));
+  return (UPG[mid] || []).filter(u => anyDay || itemOpen(u.set));
+}
+// 同一個人有「單點主餐」＋「單點飲料」→ 建議併成 A 套餐
+function mergeCandidate(who) {
+  const mine = S.lines.filter(l => l.who === who && lineOK(l) && !M.items[l.id]?.set);
+  for (const main of mine) {
+    for (const u of upgradesOf(main.id)) {
+      const st = M.items[u.set]; if (st.set.length !== 2) continue; // 只有「主餐＋飲料」的 A 套餐
+      const dg = u.gi === 0 ? 1 : 0;
+      const drink = mine.find(l => l !== main && st.set[dg].c.some(c => c[0] === l.id));
+      if (!drink) continue;
+      const setLine = { who, id: u.set, q: 1, o: {}, s: [] };
+      setLine.s[u.gi] = [{ id: u.main, o: mapOpts(M.items[main.id], main.o, M.items[u.main]) }];
+      setLine.s[dg] = [{ id: drink.id, o: drink.o }];
+      if (main.note) setLine.note = main.note;
+      return { main, drink, setLine, before: unitPrice(main) + unitPrice(drink), after: unitPrice(setLine) };
+    }
+  }
+  return null;
+}
+function suggestMerge(who) {
+  const m = mergeCandidate(who); if (!m) return;
+  const diff = m.before - m.after;
+  const msg = `💡 ${who} 有單點「${M.items[m.main.id].n}」和「${M.items[m.drink.id].n}」\n\n`
+    + `可以直接併成「${M.items[m.setLine.id].n}」\n單點分開 ${money(m.before)} → 套餐 ${money(m.after)}${diff > 0 ? `（省 ${money(diff)}）` : ""}\n\n要併成套餐嗎？`;
+  if (!confirm(msg)) return;
+  for (const l of [m.main, m.drink]) { if (l.q > 1) putLine({ ...l, q: l.q - 1 }); else removeLine(l.k); }
+  addLine(m.setLine);
+  toast(`🍱 已併成套餐${diff > 0 ? `，省 ${money(diff)}` : ""}`);
 }
 // 把單點的選項，依「選項名稱」對應到套餐內主餐的選項（對不到的就略過）
 function mapOpts(from, sel, to) {
@@ -810,8 +841,10 @@ function openItem(id, up = "") {
         <input class="in" id="mWho" placeholder="輸入名字" maxlength="20" style="margin-top:6px">
         <div class="whochips" id="whoChips"></div></div>`;
   if (it.set) html += setGroupsHTML(it);
+  if (!ups.length && !it.set && upgradesOf(id, true).length) html += `
+    <div class="notice">🍱 這道可以升級套餐，但套餐<b>平日限定（星期一～五）</b>，目前選的日期不能升級</div>`;
   if (ups.length) html += `
-    <div class="setgrp grp" id="upgGrp">
+    <div class="setgrp grp upg" id="upgGrp">
       <div class="gt">⬆ 升級套餐 ${orig ? '<span class="req">必選</span>' : '<span class="opt">平日限定・可直接切換</span>'}</div>
       <div class="chs">
         ${orig ? "" : `<label class="ch"><input type="radio" name="upg" value="" checked><span>單點</span></label>`}
@@ -924,6 +957,7 @@ function bindModal() {
     if (up) putLine({ ...line, k: modal.up }); else addLine(line);
     closeModal();
     toast(up ? `⬆ 已升級成${M.items[line.id].n}` : `✅ ${line.who}：${M.items[line.id].n} ×${line.q}`);
+    if (!up && !M.items[line.id].set) setTimeout(() => { suggestMerge(line.who); if (step === 2) renderOrder(); else renderSummary(); }, 300);
     if (step === 2) renderOrder(); else renderSummary();
   };
 }
@@ -971,6 +1005,7 @@ function renderSummary() {
               <button data-a="minus" data-k="${li}">−</button>
               <button data-a="plus" data-k="${li}">＋</button>
               ${ok && !it.set && upgradesOf(l.id).length ? `<button data-a="up" data-k="${li}">⬆ 升級套餐</button>` : ""}
+              ${ok && mergeCandidate(w)?.main === l ? `<button data-a="merge" data-k="${li}">🍱 和飲料併成套餐</button>` : ""}
               <button data-a="del" data-k="${li}">🗑</button>
             </div></div>
           <div class="pr">${ok ? money(linePrice(l)) : "—"}</div>
@@ -987,6 +1022,7 @@ function renderSummary() {
     const l = lineByKey(b.dataset.k); if (!l) return;
     const name = M.items[l.id]?.n || "餐點";
     if (b.dataset.a === "up") { openItem(l.id, l.k); return; }
+    if (b.dataset.a === "merge") { suggestMerge(l.who); renderSummary(); return; }
     if (b.dataset.a === "plus") putLine({ ...l, q: Math.min(99, l.q + 1) });
     else if (b.dataset.a === "minus" && l.q > 1) { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉 1 份「${name}」嗎？`)) return; putLine({ ...l, q: l.q - 1 }); }
     else { if (!confirm(`${REMOVE_TIP}\n\n確定要拿掉「${name}」×${l.q} 嗎？`)) return; removeLine(l.k); }
