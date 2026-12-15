@@ -314,7 +314,7 @@
 
 <script>
 /* ===== 規則設定 ===== */
-const SET_DAYS = [6, 0, 1];      // 套餐：星期六、日、一（0=日）
+const SET_DAYS = [1, 2, 3, 4, 5]; // 套餐：平日限定（星期一～五，0=日）
 const LUNCH = { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" };  // 商業午餐：平日 11:00-14:00
 const BURGER_FROM = "14:00";     // 美式漢堡：平日 14:00 後，週六日全天（依紙本菜單）
 const CLEAN_FEE = 0.10;          // 清潔費 10%
@@ -384,7 +384,7 @@ function catKind(cat) {
   if (cat.n.includes("漢堡")) return "burger";
   return "";
 }
-const KIND_TAG = { set: "週六日一限定", lunch: "平日 11:00–14:00", burger: "平日 14:00 後・週末全天" };
+const KIND_TAG = { set: "平日限定", lunch: "平日 11:00–14:00", burger: "平日 14:00 後・週末全天" };
 function kindOpen(kind, wd, time) {
   const t = time ? toMin(time) : null;
   if (kind === "set") return wd !== null && SET_DAYS.includes(wd);
@@ -402,7 +402,7 @@ function lineOK(l) {
 function whyBad(l) {
   if (!M.items[l.id]) return "店家已下架";
   const k = catKind(catOfItem[l.id]);
-  if (k === "set") return "套餐只在星期六、日、一供應";
+  if (k === "set") return "套餐平日限定（星期一～五）";
   if (k === "lunch") return "商業午餐只在平日 11:00–14:00 供應";
   if (k === "burger") return "漢堡平日 14:00 後才供應";
   return "套餐內有此時段不供應的品項（漢堡平日 14:00 後）";
@@ -503,7 +503,7 @@ function renderDay() {
   const lunch = kindOpen("lunch", wd, S.time);
   b.innerHTML = SET_DAYS.includes(wd)
     ? `<div class="daybadge yes"><b>🍱</b><div><b style="font-size:15px">星期${WEEK[wd]}・有套餐</b><br>可以選「主餐搭配 A／B 套餐」${lunch ? "，也有商業午餐" : ""}</div></div>`
-    : `<div class="daybadge no"><b>🍽</b><div><b style="font-size:15px">星期${WEEK[wd]}・沒有套餐</b><br>${lunch ? "這個時段有 💼 商業午餐 $380" : "套餐只在星期六、日、一供應"}</div></div>`;
+    : `<div class="daybadge no"><b>🍽</b><div><b style="font-size:15px">星期${WEEK[wd]}・沒有套餐</b><br>${lunch ? "這個時段有 💼 商業午餐 $380" : "套餐平日限定（星期一～五）"}</div></div>`;
 }
 function bindStep1() {
   $("#date").min = todayStr();
@@ -529,7 +529,7 @@ function renderBar() {
 function renderOrder() {
   renderBar();
   const wd = dayOf(S.date);
-  $("#dayNote").innerHTML = `<div class="notice ${SET_DAYS.includes(wd) ? "ok" : ""}">📅 ${fmtDate(S.date)} ${esc(S.time)}・${SET_DAYS.includes(wd) ? "🍱 今天有套餐可選" : "今天沒有套餐（套餐限週六、日、一）"}</div>`;
+  $("#dayNote").innerHTML = `<div class="notice ${SET_DAYS.includes(wd) ? "ok" : ""}">📅 ${fmtDate(S.date)} ${esc(S.time)}・${SET_DAYS.includes(wd) ? "🍱 今天有套餐可選" : "今天沒有套餐（套餐平日限定）"}</div>`;
   const ws = whoList();
   $("#whoRow").innerHTML = ws.length ? ws.map(w => `<span>👤 ${esc(w)} ${money(payOf(w).sub)}</span>`).join("") : `<span>還沒有人點餐，按「＋」開始</span>`;
   const q = $("#search").value.trim().toLowerCase();
