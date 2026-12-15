@@ -190,6 +190,10 @@
   .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
   .total { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 14px; }
   .total .big { font-size: 20px; font-weight: 800; color: var(--crema-d); }
+  .sendh { font-size: 14px; margin: 16px 0 0; }
+  .preview { margin-top: 8px; font-size: 13px; }
+  .preview summary { cursor: pointer; color: var(--crema-d); font-weight: 700; }
+  .preview pre { white-space: pre-wrap; background: #f7f1e8; border-radius: 10px; padding: 10px; font-family: inherit; font-size: 13px; line-height: 1.6; margin: 6px 0 0; }
   .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
   .acts .btn { width: 100%; }
   .muted { color: var(--muted); font-size: 12.5px; }
@@ -249,7 +253,7 @@
         2️⃣ 點每一份餐都要填「這份是誰的」，一支手機就能幫全桌點<br>
         　 也能按「🔗 邀請」把連結傳到群組，大家用自己的手機接力加點<br>
         3️⃣ 最後看每個人要付多少（含 10% 清潔費）、每道菜幾份<br>
-        4️⃣ <b>店家看不到這個頁面</b>，記得按「複製訂單」貼到 LINE 給店家確認
+        4️⃣ <b>店家看不到這個頁面</b>，記得按「複製給店家」貼到 LINE 給店家確認
       </div>
     </div>
   </section>
@@ -268,7 +272,7 @@
 
   <!-- ③ 確認 -->
   <section id="step3" class="hide">
-    <div class="alert"><b>📢</b><span>店家看不到這個頁面！請按下方「📋 複製訂單」，再貼到 LINE 傳給店家確認，最後以 LINE 上店家確認的為主。</span></div>
+    <div class="alert"><b>📢</b><span>店家看不到這個頁面！請按下方「📋 複製給店家」，再貼到 LINE 傳給店家確認，最後以 LINE 上店家確認的為主。</span></div>
     <div class="notice">🍽 餐點內容無法變更，只能幫您拿掉；建議您保留，可以分享給朋友享用 😊<br>⬆ 單點主餐在套餐供應日可以按「升級套餐」直接切換</div>
     <div class="card">
       <h2>🧾 訂位資訊</h2>
@@ -283,9 +287,16 @@
     <div class="card">
       <div class="total" id="sumTotal"></div>
       <div class="alert" style="margin-top:12px"><b>👇</b><span>店家看不到！請複製貼上 LINE</span></div>
+      <h3 class="sendh">🏪 給店家（只有餐點，沒有金額）</h3>
       <div class="acts">
-        <button class="btn" id="copyText">📋 複製訂單</button>
-        <button class="btn line" id="lineShare">💬 用 LINE 傳</button>
+        <button class="btn" id="copyStore">📋 複製給店家</button>
+        <button class="btn line" id="lineStore">💬 LINE 傳給店家</button>
+      </div>
+      <details class="preview"><summary>👀 預覽店家版</summary><pre id="storePreview"></pre></details>
+      <h3 class="sendh">👥 給群組朋友（含每人金額）</h3>
+      <div class="acts">
+        <button class="btn ghost" id="copyText">📋 複製給朋友</button>
+        <button class="btn line" id="lineShare">💬 LINE 傳給朋友</button>
         <button class="btn ghost" id="inviteLink">🔗 邀請大家點</button>
         <button class="btn ghost" id="printBtn">🖨 列印</button>
       </div>
@@ -1076,11 +1087,67 @@ function renderSummary() {
       ${d.brk.size ? `<div class="brk">${[...d.brk].map(([k, n]) => `${esc(k)} ×${n}`).join("<br>")}</div>` : ""}
     </div>`).join("") : `<p class="empty">還沒有人點餐</p>`}</div>`;
 
+  $("#storePreview").textContent = storeText();
   $("#sumTotal").innerHTML = `
     <span>餐點小計</span><b>${money(g.sub)}</b>
     <span>清潔費 ${CLEAN_FEE * 100}%</span><b>${money(g.fee)}</b>
     <span>合計</span><span class="big">${money(g.due)}</span>`;
 }
+/* ===== 給店家的格式：只有餐點與選項，沒有金額；最後統計鹹食／飲料／甜點 ===== */
+const cleanN = n => String(n || "").replace(/[*＊]/g, "").trim();
+const optVals = (item, sel) => (item?.o || []).flatMap((g, gi) => (sel?.[gi] || []).map(ci => g.c[ci]?.[0]).filter(Boolean));
+// 分類：dessert 甜點 / drink 飲料 / savory 鹹食 / other（咖啡豆、寵物餐）
+function kindOf(id, groupName = "") {
+  const c = catOfItem[id]?.n || "";
+  if (/甜點|蛋糕/.test(c) || (!c && groupName.includes("甜點"))) return "dessert";
+  if (/咖啡豆|寵物/.test(c)) return "other";
+  if (c ? NOT_SAVORY.test(c) : groupName.includes("飲")) return "drink";
+  return "savory";
+}
+const withOpts = (name, vals) => vals.length ? `${name}(${vals.join(" / ")})` : name;
+function storeText() {
+  const L = [], cnt = { savory: 0, drink: 0, dessert: 0, other: 0 };
+  L.push(`【${M.store}】訂位點餐`);
+  L.push(`訂位人：${S.booker}`);
+  L.push(`日期：${fmtDate(S.date)} ${S.time}`);
+  L.push(`人數：${S.size} 位`);
+  L.push("");
+  L.push("👤 每人明細");
+  L.push("────────────");
+  whoList().forEach(w => {
+    const ls = okLines().filter(l => l.who === w); if (!ls.length) return;
+    L.push(w);
+    ls.forEach(l => {
+      const it = M.items[l.id], qx = l.q > 1 ? ` ×${l.q}` : "";
+      const note = l.note && isSavory(l.id) ? `　※${l.note}` : "";
+      if (!it.set) {
+        L.push(withOpts(cleanN(it.n), optVals(it, l.o)) + qx + note);
+        cnt[kindOf(l.id)] += l.q; return;
+      }
+      // 套餐：主餐（含固定內容）放括號裡，飲料、甜點各自一行
+      const letter = setLetter(l.id);
+      const head = letter ? `${letter}套餐` : cleanN(it.n).replace(/\(.*?\)|（.*?）/g, "");
+      const inner = [], extra = [];
+      (l.s || []).forEach((picks, gi) => picks.forEach(pk => {
+        const sub = M.items[pk.id], k = kindOf(pk.id, it.set[gi]?.n);
+        cnt[k] += l.q;
+        if (k === "savory") inner.push([cleanN(sub?.n), ...optVals(sub, pk.o)].join(" / "));
+        else extra.push(withOpts(cleanN(sub?.n), optVals(sub, pk.o)) + qx);
+      }));
+      L.push(`${head}${inner.length ? `(${inner.join("；")})` : ""}${qx}${note}`);
+      extra.forEach(x => L.push(`　${x}`));
+    });
+    L.push("");
+  });
+  L.push("════════════");
+  L.push("總共：");
+  L.push(`🍽 鹹食 ${cnt.savory} 份`);
+  L.push(`🥤 飲料 ${cnt.drink} 杯`);
+  L.push(`🍰 甜點 ${cnt.dessert} 份`);
+  if (cnt.other) L.push(`📦 其他 ${cnt.other} 份`);
+  return L.join("\n");
+}
+
 function orderText() {
   const L = [], g = grand(), ws = whoList();
   L.push(`【${M.store}】訂位點餐`);
@@ -1214,7 +1281,9 @@ async function init() {
   $("#barNext").onclick = () => go(3);
   $("#barInvite").onclick = invite;
   $("#inviteLink").onclick = invite;
-  $("#copyText").onclick = () => copy(orderText(), "📋 已複製！請貼到 LINE 傳給店家");
+  $("#copyStore").onclick = () => copy(storeText(), "📋 店家版已複製！請貼到 LINE 傳給店家");
+  $("#lineStore").onclick = () => { location.href = "https://line.me/R/msg/text/?" + encodeURIComponent(storeText()); };
+  $("#copyText").onclick = () => copy(orderText(), "📋 朋友版已複製（含每人金額）");
   $("#lineShare").onclick = () => { location.href = "https://line.me/R/msg/text/?" + encodeURIComponent(orderText()); };
   $("#printBtn").onclick = () => window.print();
   $("#resetAll").onclick = () => {
