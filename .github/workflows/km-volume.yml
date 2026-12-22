@@ -1,0 +1,70 @@
+name: KM 音量統一 APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "km-volume/**"
+      - ".github/workflows/km-volume.yml"
+  pull_request:
+    paths:
+      - "km-volume/**"
+      - ".github/workflows/km-volume.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# main 的發佈一個一個來，避免舊版蓋掉新版
+concurrency:
+  group: km-volume-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KM_VERSION_CODE: ${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: km-volume
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: 測試、檢查、建置
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "KM-Volume-v1.0.${KM_VERSION_CODE}.apk"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: KM-Volume-v1.0.${{ github.run_number }}
+          path: km-volume/KM-Volume-*.apk
+
+      # 固定的 Release：先放 APK，最後才換 latest.json，App 不會讀到還沒上傳完的版本
+      - name: 發佈給程式內更新
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: km-volume-latest
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          APK="KM-Volume-v1.0.${KM_VERSION_CODE}.apk"
+          cp "$APK" KM-Volume.apk
+          jq -n --argjson code "$KM_VERSION_CODE" --arg name "1.0.${KM_VERSION_CODE}" \
+            --arg notes "$(printf '%s' "$NOTES" | head -n 1)" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK}" \
+            --arg sha "$(sha256sum "$APK" | cut -d' ' -f1)" \
+            '{versionCode:$code, versionName:$name, notes:$notes, apkUrl:$url, sha256:$sha}' > latest.json
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --latest=false \
+            --target "$GITHUB_SHA" --title "KM 音量統一 APK（最新版）" \
+            --notes "手機下載 KM-Volume.apk 安裝。之後的新版直接在 App 裡更新。"
+          gh release upload "$TAG" "$APK" KM-Volume.apk --clobber
+          gh release upload "$TAG" latest.json --clobber
