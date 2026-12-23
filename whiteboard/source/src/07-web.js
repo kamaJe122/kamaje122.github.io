@@ -6,10 +6,21 @@ const WEBWHY = {
   drive_off: '這個 App 的雲端硬碟功能還沒開通（Google Cloud 要啟用 Drive API）。', web_off: '這個功能要在 Claude 版的白板使用。',
 };
 const AUTHWHY = {
-  'auth/unauthorized-domain': '登入還沒開通：要先把這個網址加進 Firebase 的授權網域。', 'auth/popup-blocked': '瀏覽器擋住了登入視窗，請允許彈出視窗後再按一次。', 'auth/network-request-failed': '連不上 Google，請檢查網路後再試。',
+  'auth/unauthorized-domain': '登入還沒開通：要先把這個網址加進 Firebase 的授權網域。', 'auth/popup-blocked': '登入視窗沒有打開，請再按一次。還是不行的話，請在瀏覽器允許這個網站彈出視窗。', 'auth/network-request-failed': '和 Google 的連線一直中斷，還沒登入成功。請換個訊號好的地方或改用 Wi-Fi，再試一次。',
+  'auth/missing-or-invalid-nonce': '這次登入過期了，請再按一次。', 'auth/invalid-credential': '這次登入過期了，請再按一次。', 'auth/timeout': '等 Google 回應等太久了，請再按一次。',
   'auth/operation-not-allowed': 'Firebase 還沒開啟 Google 登入。', 'auth/user-mismatch': '請選目前登入的同一個 Google 帳號。', 'auth/web-storage-unsupported': '這個瀏覽器不允許儲存登入狀態，請關掉無痕模式或換 Chrome。',
 };
-async function webTry(fn) { try { await fn(); return true; } catch (e) { if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e?.code)) toast(AUTHWHY[e?.code] || `登入沒有成功（${e?.code || e?.message || '不明原因'}）。`, null, 9000); return false; } }
+let webNote = null; const webWait = m => { webNote?.remove(); webNote = toast(m, null, 30000); };
+async function webTry(fn) {
+  try { await fn(); return true; } catch (e) {
+    const c = e?.code, again = l => [l, () => webTry(fn)];
+    if (c === 'km/tap-again') toast('準備好了，按這裡打開 Google 登入。', again('打開登入'), 20000);
+    else if (c === 'auth/popup-closed-by-user') toast('登入視窗關掉了，還沒登入。', again('再登入一次'), 9000);
+    else if (c !== 'auth/cancelled-popup-request') toast((AUTHWHY[c] || `登入沒有成功（${c || e?.message || '不明原因'}）。`) + (c === 'auth/network-request-failed' && WEB.net.last ? `（代號 ${WEB.net.last}）` : /credential|nonce/.test(c) ? `（代號 ${c.slice(5)}）` : ''), again('再登入一次'), 15000);
+    return false;
+  } finally { webNote?.remove(); webNote = null; }
+}
+WEB.net.onRetry = () => webWait('訊號不穩，正在重新連線 Google，請稍等…'); WEB.net.onWait = () => webWait('正在準備 Google 登入，請稍等…');
 const webSignIn = () => webTry(WEB.signIn);
 const webFix = e => ({ off: '登入 Google', signin: '登入 Google', drive_auth: '重新連線' })[e?.code] || '再試一次';
 /** 上傳前確認雲端硬碟連線還有效；沒有就開 Google 視窗（一定是從按鈕點進來的） */
