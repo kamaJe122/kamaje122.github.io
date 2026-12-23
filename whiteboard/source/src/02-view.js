@@ -65,7 +65,7 @@ function zlabels() {
   zlFit = [...kids].map(([id, k]) => ({ id, z: Math.max(...k.map(c => Math.max(88 / c.w, 42 / c.h))) })); zlKey = zlMode(); const small = new Map(zlFit.filter(f => S.cam.z < f.z).map(f => [f.id, f.z])), cut = i => { for (let p = i.p; p; p = get(p)?.p) if (small.has(p)) return true; return false; };
   $('#L-zl').replaceChildren(...L.filter(i => !cut(i)).map(i => {
     const zt = small.get(i.id), top = !zt && (kids.has(i.id) || !(secKids.get(i.id) || []).length); let d;
-    return el('div', { class: `zl c-${i.c || 'green'} ` + (top ? 'top' : zt ? 'in big' : 'in'), style: `left:${top ? i.x : i.x + i.w / 2}px;top:${top ? i.y : i.y + i.h / 2}px;--w:${i.w}` }, el('button', { tabindex: '-1', onpointerdown(e) { d = [e.clientX, e.clientY]; }, onclick(e) {
+    return el('div', { class: `zl c-${i.c || 'green'} ` + (top ? 'top' : zt ? 'in big' : 'in'), style: `left:${top ? i.x : i.x + i.w / 2}px;top:${top ? i.y : i.y + i.h / 2}px;--w:${i.w}` }, el('button', { tabindex: '-1', 'data-zs': i.id, onpointerdown(e) { d = [e.clientX, e.clientY]; }, onclick(e) {
       if (S.tool !== 'select' || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6) return; const fit = (innerWidth - 2 * Math.min(70, innerWidth * .08)) / i.w; if (!zt || fit >= zt) return flyTo([i.id]);
       const z = Math.min(zt * 1.08, FAR * .98), w = innerWidth / z, h = (innerHeight - 176) / z; flyBox({ x: i.w > w ? i.x - 24 / z : i.x + (i.w - w) / 2, y: i.h > h ? i.y - 50 / z : i.y + (i.h - h) / 2, w, h }, 380, 0);
     } }, i.ti || '未命名領域'));
@@ -184,7 +184,7 @@ const Render = {
   mind(it, e) { e.classList.add('mind', 'c-' + (it.c || 'blue')); if (!it.mp || !get(it.mp)) e.classList.add('root'); e.append(txtStyle(edDiv('tx', it.tx, '主題', fontCls(it)), it)); },
   section(it, e) {
     e.classList.add('section', 'c-' + (it.c || 'green')); const all = closure([it.id]); all.delete(it.id); const n = [...all].filter(i => get(i).t !== 'conn').length;
-    const head = el('div', { class: 'shead', 'data-grip': '1' }, el('button', { class: 'tog', 'data-act': 'col', 'aria-expanded': String(!it.col), 'aria-label': it.col ? '展開領域' : '收起領域' }, icon(it.col ? 'chevron-right' : 'chevron-down')), edDiv('ti', it.ti, '領域名稱'), !it.col && n > 0 && el('span', { class: 'cnt' }, n));
+    const head = el('div', { class: 'shead', 'data-grip': '1' }, el('button', { class: 'tog', 'data-act': 'col', 'aria-expanded': String(!it.col), 'aria-label': it.col ? '展開領域' : '收起領域' }, icon(it.col ? 'chevron-right' : 'chevron-down')), edDiv('ti', it.ti, '領域名稱'), !it.col && n > 0 && el('span', { class: 'cnt' }, n), !it.lk && el('span', { class: 'mvi', 'aria-hidden': 'true' }, icon('move')));
     e.append(head);
     if (it.col) {
       e.classList.add('col'); const cnt = {}; for (const i of all) { const o = get(i), k = o.t === 'card' ? 'link' : o.t === 'ink' ? 'pen-line' : o.t === 'section' ? 'map' : o.t === 'mind' ? 'network' : o.t === 'image' ? 'image' : o.t === 'conn' ? null : 'sticky-note'; if (k) cnt[k] = (cnt[k] || 0) + 1; }

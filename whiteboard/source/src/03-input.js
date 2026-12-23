@@ -37,7 +37,7 @@ stage.addEventListener('keydown', e => {
 });
 
 // ───────── 找東西 ─────────
-const idAt = t => t?.closest?.('[data-id]')?.dataset.id;
+const idAt = t => t?.closest?.('[data-id]')?.dataset.id, labAt = t => t?.closest?.('[data-zs]')?.dataset.zs;
 function sectionAt(p, ex) { let best = null, bd = -1; for (const it of S.items.values()) { if (it.t !== 'section' || ex?.has(it.id) || hid.get(it.id) || !inside(p, box(it))) continue; const d = depthOf(it) + (it.col ? .5 : 0); if (d > bd) { bd = d; best = it; } } return best; }
 function itemAt(p, ex) { let best = null; for (const it of S.items.values()) { if (it.t === 'conn' || it.t === 'ink' || ex?.has(it.id) || hid.get(it.id) || !inside(p, rbox(it))) continue; const s = it.t === 'section' ? -1e9 + depthOf(it) : it.z || 0; if (!best || s >= best.s) best = { it, s }; } return best?.it; }
 const setP = (id, p) => { const it = get(id); if (it && (it.p || null) !== (p || null)) upd(id, { p: p || null }); };
@@ -52,7 +52,7 @@ stage.addEventListener('pointerdown', e => {
   const touches = [...ptrs.values()].filter(p => p.k === 'touch');
   if (touches.length === 2) { op?.cancel?.(); op = opPinch(); return; } if (ptrs.size > 1) return;
   stage.focus({ preventScroll: true }); op = pickOp(e); if (op?.grab) try { stage.setPointerCapture(e.pointerId); } catch { }
-  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); ctxMenu(e.clientX, e.clientY, idAt(e.target)); const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
+  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); ctxMenu(e.clientX, e.clientY, idAt(e.target) || labAt(e.target)); const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
 });
 addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) { hoverMove(e); return; } const far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === 'mouse' ? 3 : 8);
@@ -67,7 +67,7 @@ const up = e => {
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 stage.addEventListener('click', e => { if (moved || S.tool !== 'select') { e.preventDefault(); e.stopPropagation(); return; } const b = e.target.closest('[data-act]'); if (b) { e.preventDefault(); itemAct(idAt(b), b.dataset.act, b); } }, true);
 stage.addEventListener('dragstart', e => e.preventDefault());
-stage.addEventListener('contextmenu', e => { if (Edit.ed?.contains(e.target)) return; e.preventDefault(); if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return; if (!moved) ctxMenu(e.clientX, e.clientY, idAt(e.target)); });
+stage.addEventListener('contextmenu', e => { if (Edit.ed?.contains(e.target)) return; e.preventDefault(); if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return; if (!moved) ctxMenu(e.clientX, e.clientY, idAt(e.target) || labAt(e.target)); });
 stage.addEventListener('wheel', e => {
   const sc = e.target.closest?.('.scroll'); if (sc && !e.ctrlKey && S.sel.has(idAt(sc)) && (sc.scrollHeight > sc.clientHeight || sc.scrollWidth > sc.clientWidth)) return; if (Edit.ed?.contains(e.target)) return;
   e.preventDefault(); flyId++; const k = e.deltaMode === 1 ? 32 : 1, dx = e.deltaX * k, dy = e.deltaY * k, mouse = e.deltaMode === 1 || (!e.deltaX && Math.abs(e.deltaY) >= 100 && Number.isInteger(e.deltaY));
@@ -92,9 +92,13 @@ function pickOp(e) {
   if (T === 'text') return { tap() { setTool('select'); const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); } };
   if (T === 'note' || T === 'shape' || T === 'section') return opBox(T, p);
   const kc = e.target.closest?.('.lkb [data-kc]'); if (kc && S.sel.has(id)) return opKanban(e, id, kc);
-  if (it && !it.lk) return opPress(e, it);
+  const lab = get(labAt(e.target)); if (lab && !lab.lk && T === 'select') return opSec(e, lab.id, () => select([]));
+  // 已選取的領域：電腦按住空白處、手機按住裡面任何地方（整塊看得見時）都能搬；比畫面大時手指滑動仍是移動畫面
+  const tch = e.pointerType === 'touch', own = T === 'select' && !e.shiftKey && S.sel.size === 1 && get([...S.sel][0]), grab = own?.t === 'section' && !own.lk && it?.id !== own.id && (!tch || own.w * S.cam.z <= innerWidth && own.h * S.cam.z <= innerHeight) && (() => { let s = it || sectionAt(p); while (s && s.id !== own.id) s = get(s.p); return !!s; })();
+  if (it && !it.lk) return grab && tch ? opSec(e, own.id, v => opPress(e, it).tap(v)) : opPress(e, it);
   if (it?.lk) return e.pointerType === 'touch' ? opPan(e, () => select([id])) : { ...opMarquee(e, p), tap: () => select([id], e.shiftKey) };
-  const empty = v => { const s = sectionAt(p), t = Date.now(); if (t - lastTap.t < 380 && lastTap.id === '_' && Math.hypot(lastTap.x - v.clientX, lastTap.y - v.clientY) < 24) { lastTap.t = 0; const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); return; } lastTap = { id: '_', t, x: v.clientX, y: v.clientY }; if (s && !v.shiftKey) select([s.id]); else if (!v.shiftKey) select([]); };
+  const empty = v => { const s = sectionAt(p), t = Date.now(); if (t - lastTap.t < 380 && lastTap.id === '_' && Math.hypot(lastTap.x - v.clientX, lastTap.y - v.clientY) < 24) { lastTap.t = 0; const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); return; } lastTap = { id: '_', t, x: v.clientX, y: v.clientY }; if (s && !v.shiftKey) { select([s.id]); if (!s.lk) secHint(); } else if (!v.shiftKey) select([]); };
+  if (grab) return opSec(e, own.id, empty);
   return e.pointerType === 'touch' ? opPan(e, empty) : { ...opMarquee(e, p), tap: empty };
 }
 function opPress(e, it) {
@@ -111,6 +115,11 @@ function opPress(e, it) {
     },
   };
 }
+/** 按住領域拖曳：整塊連同裡面的東西一起走；只點一下就做 tap */
+function opSec(e, id, tap) { let d = null; return { move(v) { if (!d) { if (!(S.sel.size === 1 && S.sel.has(id))) select([id]); d = opDrag(e, v.altKey); } d.move(v); }, up(v) { d?.up(v); }, cancel() { d?.cancel(); }, tap }; }
+/** 從工具列的「移動」按鈕開始拖領域 */
+function grabSec(e, id) { if (e.button || ptrs.size || op) return; e.preventDefault(); closePop(); flyId++; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, k: e.pointerType }); moved = false; op = opSec(e, id, () => toast('按住「移動」不要放開，再拖到想放的地方。')); }
+const secHint = () => { if (!small() || LS.get('sechint')) return; LS.set('sechint', 1); toast('按住這塊領域就能拖動，裡面的東西會一起走。', null, 6000); };
 function snapSets(ex) { const v = viewRect(200), xs = [], ys = []; let n = 0; for (const it of S.items.values()) { if (ex.has(it.id) || it.t === 'conn' || it.t === 'ink' || hid.get(it.id)) continue; const b = rbox(it); if (!hits(b, v) || ++n > 300) continue; xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h / 2, b.y + b.h); } return { xs, ys }; }
 function snapTo(vals, targets, th) { let best = null; for (const v of vals) for (const t of targets) { const d = t - v; if (Math.abs(d) < th && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t }; } return best; }
 let autoPan = null;
@@ -119,6 +128,8 @@ function opDrag(e, dup) {
   const top = [...S.sel].filter(i => !get(i).lk), set = closure(top); for (const i of [...set]) if (get(i).lk && !S.sel.has(i) && !set.has(get(i).p)) set.delete(i);
   const org = new Map([...set].map(i => [i, get(i)])), b0 = union([...set].filter(i => !hid.get(i)).map(i => itemBox(get(i)))) || { x: 0, y: 0, w: 0, h: 0 }, s0 = evp(e), sn = snapSets(set), one = top.length === 1 && get(top[0]); let sec = null, tree = null;
   for (const i of set) els.get(i) && (els.get(i).style.pointerEvents = 'none');
+  /** 領域要放進哪個領域：看自己的中心落在哪裡，而且對方要比自己大 */
+  const into = p => { if (one?.t !== 'section') return sectionAt(p, set); const b = box(get(one.id)); let s = sectionAt(center(b), set); while (s && !s.col && s.w * s.h < b.w * b.h) s = get(s.p); return s; };
   const ring = (n) => { if (tree === n) return; els.get(tree)?.classList.remove('hit-ring'); tree = n; els.get(n)?.classList.add('hit-ring'); };
   const over = n => { if (sec?.id === n?.id) return; els.get(sec?.id)?.classList.remove('over'); sec = n; els.get(n?.id)?.classList.add('over'); };
   const end = () => { over(null); ring(null); Ov.guides = []; for (const i of set) els.get(i) && (els.get(i).style.pointerEvents = ''); cancelAnimationFrame(autoPan); selDirty = true; wake(); };
@@ -127,12 +138,12 @@ function opDrag(e, dup) {
       const p = evp(v); let dx = p.x - s0.x, dy = p.y - s0.y; Ov.guides = []; if (v.shiftKey) Math.abs(dx) > Math.abs(dy) ? dy = 0 : dx = 0; const th = 7 / S.cam.z;
       if (S.snap && !v.ctrlKey && set.size < 400) { const a = snapTo([b0.x + dx, b0.x + dx + b0.w / 2, b0.x + dx + b0.w], sn.xs, th), c = snapTo([b0.y + dy, b0.y + dy + b0.h / 2, b0.y + dy + b0.h], sn.ys, th); if (a) { dx += a.d; Ov.guides.push({ x: a.at }); } if (c) { dy += c.d; Ov.guides.push({ y: c.at }); } }
       if (S.gridSnap) { if (!Ov.guides.some(g => g.x != null)) dx = Math.round((b0.x + dx) / DOT) * DOT - b0.x; if (!Ov.guides.some(g => g.y != null)) dy = Math.round((b0.y + dy) / DOT) * DOT - b0.y; }
-      for (const o of org.values()) put(movedTo(o, dx, dy)); over(sectionAt(p, set));
+      for (const o of org.values()) put(movedTo(o, dx, dy)); over(into(p));
       const tgt = one && one.t !== 'section' && one.t !== 'conn' ? itemAt(p, set) : null; ring(tgt && inTree(tgt) && (tgt.t === 'mind' || inTree(one)) ? tgt.id : null);
     },
     up() {
       const t = tree, s = sec; end(); if (t) { attachTree(one.id, t); } else {
-        let k = 0; for (const i of set) { const it = get(i); if (it.p && set.has(it.p)) continue; if (it.t === 'conn' && it.a.i && it.b.i) continue; const c = center(itemBox(it)), n = s && top.length === 1 ? s : sectionAt(c, set); setP(i, n?.id); if (n?.col) { const g = shifted(get(i), n.x + 24 + (k % 4) * 40 - it.x, n.y + 64 + k * 30 - it.y); put(g); k++; } }
+        let k = 0; for (const i of set) { const it = get(i); if (it.p && set.has(it.p)) continue; if (it.t === 'conn' && it.a.i && it.b.i) continue; const c = center(itemBox(it)), n = top.length === 1 && (s || i === one.id && one.t === 'section') ? s : sectionAt(c, set); setP(i, n?.id); if (n?.col) { const g = shifted(get(i), n.x + 24 + (k % 4) * 40 - it.x, n.y + 64 + k * 30 - it.y); put(g); k++; } }
         if (one?.mp && get(one.mp) && !rootOf(one.id).free) upd(rootOf(one.id).id, { free: true });
       } commit(); selDraw();
     }, cancel() { end(); rollback(); selDraw(); },

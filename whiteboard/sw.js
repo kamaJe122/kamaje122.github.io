@@ -1,5 +1,5 @@
 /* KM 領域白板：離線用的背景程式。先上網拿最新版，沒網路才用存在裝置裡的那份。version.json 永遠上網拿。 */
-const CACHE = 'km-whiteboard-1.1.3', CORE = ['./', 'app.js?v=1.1.3', 'vendor/firebase.min.js?v=1.1.3', 'manifest.webmanifest', 'icons/192.png'];
+const CACHE = 'km-whiteboard-1.1.4', CORE = ['./', 'app.js?v=1.1.4', 'vendor/firebase.min.js?v=1.1.4', 'manifest.webmanifest', 'icons/192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('km-whiteboard-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

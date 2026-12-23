@@ -103,6 +103,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .section .tog{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--panel) 22%,transparent);flex:none;color:inherit;position:relative}
 .section .tog::after{content:"";position:absolute;inset:-6px}
 .section .cnt{font-size:14px;font-weight:600;opacity:.85;flex:none}
+.section .mvi{display:grid;place-items:center;flex:none;opacity:.8} .section .mvi svg{width:18px;height:18px} .txb.mv{touch-action:none;cursor:move}
 .section .edge{position:absolute;pointer-events:auto;cursor:move}
 .section.col{background:var(--panel);box-shadow:var(--shadow-s);pointer-events:auto;cursor:move;border-left-width:12px;border-radius:12px}
 .section.col .shead{position:static;background:none;color:var(--ink);padding:8px 12px 0 6px;border-radius:0}
