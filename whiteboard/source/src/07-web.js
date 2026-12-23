@@ -64,7 +64,7 @@ const imgOk = u => new Promise(r => { const i = new Image(), T = setTimeout(() =
 async function webThumb(it) { const u = it.shot && it.kind === 'web' ? WEB.shotUrl(it.url) : WEB.thumbUrl(it); return u && await imgOk(u) ? u : null; }
 function webPlain(it, plain, face) {
   if (it.kind === 'web') return face(it); const f = WEB.frameUrl(it), t = { claude: 'Claude 作品要用新分頁打開', notion: 'Notion 頁面要用新分頁打開', npg: 'Notion 頁面要用新分頁打開', ndb: 'Notion 資料庫要用新分頁打開' }[it.kind];
-  return f ? plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live') : plain(it, el('p', {}, t || '點右下角打開'));
+  return f ? plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live') : it.kind === 'canva' && /\/design\//.test(it.url || '') ? plain(it, el('p', {}, '私人的 Canva 設計，這裡拿不到封面'), btn('放封面圖', 'image', () => { }, 'sm'), 'cover') : plain(it, el('p', {}, t || '點右下角打開'));
 }
 function webFrame(it) { const u = WEB.frameUrl(it); return u ? el('iframe', { class: 'fr', src: u, title: it.name || '預覽', loading: 'lazy', allow: 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-storage-access-by-user-activation' }) : null; }
 /** 網頁截圖：網址會傳給 WordPress 的 mShots 服務，所以第一次先問 */

@@ -92,7 +92,7 @@ window.LYWEB = (() => {
     switch (it.kind) {
       case 'gdoc': return r && `https://docs.google.com/document/d/${r}/preview`; case 'gsheet': return r && `https://docs.google.com/spreadsheets/d/${r}/preview`; case 'gslide': return r && `https://docs.google.com/presentation/d/${r}/preview`; case 'gdraw': return r && `https://docs.google.com/drawings/d/${r}/preview`;
       case 'gform': return u.replace(/\/(edit|viewform|preview).*$/, '') + '/viewform?embedded=true'; case 'gfile': return r && `https://drive.google.com/file/d/${r}/preview`; case 'gfolder': return r && `https://drive.google.com/embeddedfolderview?id=${r}#grid`;
-      case 'canva': { const m = u.match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]{8,}))?/); return m && `https://www.canva.com/design/${m[1]}/${m[2] ? m[2] + '/' : ''}view?embed`; }
+      case 'canva': { const m = u.match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]{8,}))?/); return m && m[2] ? `https://www.canva.com/design/${m[1]}/${m[2]}/view?embed` : null; /* 沒有公開檢視連結的私人設計，Canva 不讓別的網頁顯示 */ }
       case 'yt': return r && `https://www.youtube-nocookie.com/embed/${r}`; case 'notion': case 'npg': case 'ndb': return /\.notion\.site$/.test(h) && it.ref ? `https://${h}/ebd/${r}` : null;
     } return null;
   }
