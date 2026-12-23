@@ -4,17 +4,18 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.0.0', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.1.0', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
-  const CONFIG = { apiKey: 'AIzaSyDNXDYT1pYZ8ttNGDBjPlOq7lzx7re3Emo', authDomain: 'km-line-card.firebaseapp.com', projectId: 'km-line-card', appId: '1:964703977570:web:fd209c1984e296fabad13b' };
+  const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
   const app = FB.initializeApp(CONFIG, 'km-whiteboard'), auth = FB.getAuth(app), fs = FB.getFirestore(app); auth.languageCode = 'zh-TW';
   if (LOCAL && /[?&]emu/.test(location.search)) { FB.connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(fs, 'localhost', 8080); }
   // 這台裝置上次登入的是誰：不同帳號的暫存分開放
-  const ns = store(localStorage, 'lyweb.uid') || 'guest';
+  // 1.0 用的是另一個 Firebase 專案（帳號編號不同），old 是那時留在這台裝置的資料，登入後搬過來
+  const UK = CONFIG.projectId === 'km-line-card' ? 'lyweb.uid' : `lyweb.${CONFIG.projectId}.uid`, old = UK === 'lyweb.uid' ? null : store(localStorage, 'lyweb.uid'), ns = store(localStorage, UK) || 'guest';
   let user = null, tok = store(sessionStorage, 'lyweb.drive');
   let hold = false; // 登入視窗還沒收好之前先不要重新整理
-  function settle() { const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, 'lyweb.uid') || 'guest')) return; store(localStorage, 'lyweb.uid', user ? user.uid : null); location.reload(); }
+  function settle() { const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, UK) || 'guest')) return; store(localStorage, UK, user ? user.uid : null); location.reload(); }
   const ready = new Promise(res => { const T = setTimeout(() => res(null), 8000); let first = true; FB.onAuthStateChanged(auth, u => { clearTimeout(T); user = u; if (first) { first = false; res(u); } settle(); }); });
   const provider = () => { const p = new FB.GoogleAuthProvider(); p.addScope(SCOPE); if (user?.email) p.setCustomParameters({ login_hint: user.email }); return p; };
   const keepTok = r => { const a = FB.GoogleAuthProvider.credentialFromResult(r)?.accessToken; if (a) { tok = { a, u: r.user.uid, e: Date.now() + 55 * 6e4 }; store(sessionStorage, 'lyweb.drive', tok); } };
@@ -83,7 +84,7 @@ window.LYWEB = (() => {
   // Android「分享」到這個 App 的網址
   const q = new URLSearchParams(location.search), shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (shared) history.replaceState(null, '', location.pathname);
   return {
-    version: VERSION, ns, ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
+    version: VERSION, ns, old, oldDone: () => store(localStorage, 'lyweb.uid', null), hasBoard: async id => (await FB.getDoc(FB.doc(fs, root('boards/' + id)))).exists(), ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
     get canInstall() { return !!bip; }, async install() { const e = bip; if (!e) return; bip = null; e.prompt(); await e.userChoice; }, standalone: matchMedia('(display-mode:standalone)').matches,
     _test: LOCAL ? { auth, FB, fs, token: a => { tok = { a, u: user.uid, e: Date.now() + 36e5 }; } } : undefined,
   };
@@ -1611,20 +1612,24 @@ function webSyncPill(s, m) {
 
 /** 登入前畫的東西，第一次登入時搬進帳號裡 */
 async function webAdopt() {
-  if (WEB.ns === 'guest') return; const G = mkIDB('km-whiteboard-guest'), bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  if (WEB.ns === 'guest') return; await adoptFrom('guest'); if (WEB.old) try { await adoptFrom(WEB.old); WEB.oldDone(); } catch (e) { console.warn('adopt', e); /* 沒網路就留著，下次開啟再搬 */ }
+}
+async function adoptFrom(src) {
+  const isOld = src !== 'guest', G = mkIDB('km-whiteboard-' + src); let bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  const skip = new Set(); if (isOld) { await WEB.ready; const has = new Set(its.map(([k]) => k.split('/')[1])); bs = bs.filter(([k]) => has.has(k)); /* 沒在這台打開過的白板，留給有完整內容的那台搬 */ for (const [k] of bs) if (await WEB.hasBoard(k === 'main' ? 'main-' + src.slice(0, 6) : k)) skip.add(k); bs = bs.filter(([k]) => !skip.has(k)); its = its.filter(([k]) => !skip.has(k.split('/')[1])); } // 另一台裝置已經搬過的白板就不再搬，免得蓋掉新的內容
   const mine = new Set((await IDB.range('boards', '')).map(([k]) => k)), ref = {}, A = await cap('assets'), blobs = new Map(await G.range('blobs', ''));
-  for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!k.startsWith('lb:')) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
-  const nid = uid(), mb = b => b === 'main' ? nid : b, mk = k => k.replace(/^boards\/main\//, `boards/${nid}/`); // 訪客的預設白板換成新編號，才不會跟帳號裡的白板疊在一起
+  for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!/^(lb|fb):/.test(k)) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
+  const nid = isOld ? 'main-' + src.slice(0, 6) : uid(), mb = b => b === 'main' ? nid : b, mk = k => k.replace(/^boards\/main\//, `boards/${nid}/`); // 訪客的預設白板換成新編號，才不會跟帳號裡的白板疊在一起
   const wi = [], wd = []; for (const [k, v] of its) { const o = { ...v }; for (const f of ['img', 'thumb']) if (ref[o[f]]) o[f] = ref[o[f]]; if (o.t === 'board') o.ref = mb(o.ref); wi.push([mk(k), o]); wd.push([mk(k), 1]); }
   for (const [k, b] of bs) { if (k !== 'main' && mine.has(k)) continue; const { tmp, ...r } = b; r.id = mb(k); r.parent = mb(r.parent); await IDB.set('boards', r.id, r); wd.push([boardKey(r.id), 1]); }
-  await IDB.many('items', wi); await IDB.many('dirty', wd); await G.clear(); const l = (() => { try { return localStorage.getItem('lywb.guest.last'); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); setTimeout(() => toast(`已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
+  await IDB.many('items', wi); await IDB.many('dirty', wd); if (!skip.size) await G.clear(); const l = (() => { try { return localStorage.getItem(`lywb.${src}.last`); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); if (its.length) setTimeout(() => toast(isOld ? `已把原本的 ${its.length} 個物件搬過來。` : `已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
 }
 function webReady() {
   WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40)), 600);
   setTimeout(() => webUpdate(false), 4000); setInterval(() => webUpdate(false), 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) webUpdate(false); });
 }
 function webHello(h, b) {
-  const draw = () => h.replaceChildren(el('h1', {}, '把散在各處的東西，放到同一張地圖上'), el('p', {}, WEB.user ? '貼上網址、把檔案拖進來，或從下面開始。' : '可以直接開始用；登入 Google 之後，換手機、換電腦都會看到同一塊白板。'), el('div', { class: 'row' }, !WEB.user && b('users', '用 Google 登入', 'blue', webSignIn), b('link', '貼上網址變成卡片', 'purple', () => linkDlg()), WEB.user && b('upload', '上傳檔案到雲端硬碟', 'green', () => pickFiles()), b('map', '圈出一塊領域', 'orange', () => setTool('section')), b('files', '匯入備份檔', 'teal', importJson)));
+  const draw = () => h.replaceChildren(el('h1', {}, '把散在各處的東西，放到同一張地圖上'), el('p', {}, WEB.user ? '貼上網址、把檔案拖進來，或從下面開始。' : WEB.old ? '白板換到新的登入系統，請再登入一次，原本的內容會自動搬過來。' : '可以直接開始用；登入 Google 之後，換手機、換電腦都會看到同一塊白板。'), el('div', { class: 'row' }, !WEB.user && b('users', '用 Google 登入', 'blue', webSignIn), b('link', '貼上網址變成卡片', 'purple', () => linkDlg()), WEB.user && b('upload', '上傳檔案到雲端硬碟', 'green', () => pickFiles()), b('map', '圈出一塊領域', 'orange', () => setTool('section')), b('files', '匯入備份檔', 'teal', importJson)));
   draw(); WEB.ready.then(draw); h.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.stopPropagation(); });
 }
 function webMenu(at) {
