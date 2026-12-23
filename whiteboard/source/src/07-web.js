@@ -22,20 +22,24 @@ function webSyncPill(s, m) {
 
 /** 登入前畫的東西，第一次登入時搬進帳號裡 */
 async function webAdopt() {
-  if (WEB.ns === 'guest') return; const G = mkIDB('km-whiteboard-guest'), bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  if (WEB.ns === 'guest') return; await adoptFrom('guest'); if (WEB.old) try { await adoptFrom(WEB.old); WEB.oldDone(); } catch (e) { console.warn('adopt', e); /* 沒網路就留著，下次開啟再搬 */ }
+}
+async function adoptFrom(src) {
+  const isOld = src !== 'guest', G = mkIDB('km-whiteboard-' + src); let bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  const skip = new Set(); if (isOld) { await WEB.ready; const has = new Set(its.map(([k]) => k.split('/')[1])); bs = bs.filter(([k]) => has.has(k)); /* 沒在這台打開過的白板，留給有完整內容的那台搬 */ for (const [k] of bs) if (await WEB.hasBoard(k === 'main' ? 'main-' + src.slice(0, 6) : k)) skip.add(k); bs = bs.filter(([k]) => !skip.has(k)); its = its.filter(([k]) => !skip.has(k.split('/')[1])); } // 另一台裝置已經搬過的白板就不再搬，免得蓋掉新的內容
   const mine = new Set((await IDB.range('boards', '')).map(([k]) => k)), ref = {}, A = await cap('assets'), blobs = new Map(await G.range('blobs', ''));
-  for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!k.startsWith('lb:')) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
-  const nid = uid(), mb = b => b === 'main' ? nid : b, mk = k => k.replace(/^boards\/main\//, `boards/${nid}/`); // 訪客的預設白板換成新編號，才不會跟帳號裡的白板疊在一起
+  for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!/^(lb|fb):/.test(k)) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
+  const nid = isOld ? 'main-' + src.slice(0, 6) : uid(), mb = b => b === 'main' ? nid : b, mk = k => k.replace(/^boards\/main\//, `boards/${nid}/`); // 訪客的預設白板換成新編號，才不會跟帳號裡的白板疊在一起
   const wi = [], wd = []; for (const [k, v] of its) { const o = { ...v }; for (const f of ['img', 'thumb']) if (ref[o[f]]) o[f] = ref[o[f]]; if (o.t === 'board') o.ref = mb(o.ref); wi.push([mk(k), o]); wd.push([mk(k), 1]); }
   for (const [k, b] of bs) { if (k !== 'main' && mine.has(k)) continue; const { tmp, ...r } = b; r.id = mb(k); r.parent = mb(r.parent); await IDB.set('boards', r.id, r); wd.push([boardKey(r.id), 1]); }
-  await IDB.many('items', wi); await IDB.many('dirty', wd); await G.clear(); const l = (() => { try { return localStorage.getItem('lywb.guest.last'); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); setTimeout(() => toast(`已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
+  await IDB.many('items', wi); await IDB.many('dirty', wd); if (!skip.size) await G.clear(); const l = (() => { try { return localStorage.getItem(`lywb.${src}.last`); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); if (its.length) setTimeout(() => toast(isOld ? `已把原本的 ${its.length} 個物件搬過來。` : `已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
 }
 function webReady() {
   WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40)), 600);
   setTimeout(() => webUpdate(false), 4000); setInterval(() => webUpdate(false), 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) webUpdate(false); });
 }
 function webHello(h, b) {
-  const draw = () => h.replaceChildren(el('h1', {}, '把散在各處的東西，放到同一張地圖上'), el('p', {}, WEB.user ? '貼上網址、把檔案拖進來，或從下面開始。' : '可以直接開始用；登入 Google 之後，換手機、換電腦都會看到同一塊白板。'), el('div', { class: 'row' }, !WEB.user && b('users', '用 Google 登入', 'blue', webSignIn), b('link', '貼上網址變成卡片', 'purple', () => linkDlg()), WEB.user && b('upload', '上傳檔案到雲端硬碟', 'green', () => pickFiles()), b('map', '圈出一塊領域', 'orange', () => setTool('section')), b('files', '匯入備份檔', 'teal', importJson)));
+  const draw = () => h.replaceChildren(el('h1', {}, '把散在各處的東西，放到同一張地圖上'), el('p', {}, WEB.user ? '貼上網址、把檔案拖進來，或從下面開始。' : WEB.old ? '白板換到新的登入系統，請再登入一次，原本的內容會自動搬過來。' : '可以直接開始用；登入 Google 之後，換手機、換電腦都會看到同一塊白板。'), el('div', { class: 'row' }, !WEB.user && b('users', '用 Google 登入', 'blue', webSignIn), b('link', '貼上網址變成卡片', 'purple', () => linkDlg()), WEB.user && b('upload', '上傳檔案到雲端硬碟', 'green', () => pickFiles()), b('map', '圈出一塊領域', 'orange', () => setTool('section')), b('files', '匯入備份檔', 'teal', importJson)));
   draw(); WEB.ready.then(draw); h.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.stopPropagation(); });
 }
 function webMenu(at) {
