@@ -4,7 +4,7 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.1.4', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.2.0', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
@@ -108,7 +108,7 @@ window.LYWEB = (() => {
   // Android「分享」到這個 App 的網址
   const q = new URLSearchParams(location.search), shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (shared) history.replaceState(null, '', location.pathname);
   return { net,
-    version: VERSION, ns, old, oldDone: () => store(localStorage, 'lyweb.uid', null), hasBoard: async id => (await FB.getDoc(FB.doc(fs, root('boards/' + id)))).exists(), ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
+    version: VERSION, ns, old, oldDone: () => store(localStorage, 'lyweb.uid', null), hasBoard: async id => (await FB.getDoc(FB.doc(fs, root('boards/' + id)))).exists(), ready, get user() { return user; }, idToken: async () => user ? user.getIdToken() : null, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
     get canInstall() { return !!bip; }, async install() { const e = bip; if (!e) return; bip = null; e.prompt(); await e.userChoice; }, standalone: matchMedia('(display-mode:standalone)').matches,
     _test: LOCAL ? { auth, FB, fs, token: a => { tok = { a, u: user.uid, e: Date.now() + 36e5 }; } } : undefined,
   };
@@ -393,8 +393,8 @@ function applyRemote(docs, cached) {
   if (S.needFit && S.items.size) { S.needFit = false; fitAll(0); }
 }
 function subItems() {
-  Sync.unItems?.(); Sync.unItems = null; if (!Sync.db) return; const bid = S.bid;
-  Sync.unItems = Sync.db.collection(`boards/${bid}/items`).onSnapshot(s => { if (S.bid === bid) { applyRemote(s.docs, s.metadata.fromCache); S.loaded = true; hello(); } }, e => { Sync.err = e.code; setSync(); });
+  Sync.unItems?.(); Sync.unItems = null; Sync.live = false; if (!Sync.db) return; const bid = S.bid;
+  Sync.unItems = Sync.db.collection(`boards/${bid}/items`).onSnapshot(s => { if (S.bid === bid) { applyRemote(s.docs, s.metadata.fromCache); Sync.live = !s.metadata.fromCache; S.loaded = true; hello(); } }, e => { Sync.err = e.code; setSync(); });
 }
 async function startSync() {
   const db = await cap('db'); if (!db) { S.noDb = S.loaded = true; hello(); setSync(); return; }
@@ -413,7 +413,7 @@ async function startSync() {
     else if (!S.boards.has(S.bid)) openBoard((real[0] || newBoard('我的白板', true)).id);
     ui();
   }, e => { Sync.err = e.code; setSync(); if (WEB) webSyncErr(e); });
-  db.doc('meta/settings').onSnapshot(s => { if (s.exists) S.settings = { ...s.data() }; }, () => { });
+  db.doc('meta/settings').onSnapshot(s => { if (s.exists) S.settings = { ...s.data() }; if (WEB) WEB.relay.wake(); }, () => { });
   subItems(); flush();
 }
 function newBoard(name, tmp, parent) { const b = { id: tmp ? 'main' : uid(), name, parent: parent || null, bg: 'dots', u: Date.now() }; S.boards.set(b.id, b); if (tmp) b.tmp = true; else saveBoard(b); return b; }
@@ -1383,15 +1383,17 @@ const Preview = (() => {
   const redraw = id => { const it = get(id), e = els.get(id); if (it && e && Edit.id !== id) { fill(it, e); cls(it, e); } if (V.id === id) V.draw?.(); };
   function see(it) { if (seen.has(it.id)) return; seen.add(it.id); if (it.st === 'up' && !upLive.has(it.id)) { IDB.get('blobs', 'up:' + it.id).then(f => f && get(it.id)?.st === 'up' && !upLive.has(it.id) && quiet(it.id, { st: 'err', err: '上次關閉時還沒傳完。' })); return; } if (it.kind === 'claude' && it.lv && embeds.size < 3) setTimeout(() => get(it.id) && goLive(it.id), 0); else start(it); }
   async function start(it) {
-    const id = it.id; if (WEB) { if (!it.thumb && !it.st) { const u = await webThumb(it); if (u && get(id)) { live.set(id, { ...live.get(id), data: { iu: u } }); redraw(id); } } return; } if (it.kind === 'web' || it.kind === 'yt' || it.kind === 'claude' || it.kind === 'gform' || it.st) return; const thumbed = it.thumb && !['ndb', 'npg', 'gsheet', 'gfolder', 'notion'].includes(it.kind); if (thumbed) return;
-    const c = await IDB.get('cache', key(it)); if (c && !live.has(id)) { live.set(id, { data: c.data, at: c.at }); redraw(id); if (Date.now() - c.at < STALE) return; } want(id);
+    const id = it.id; if (WEB && !(NOTION.has(it.kind) && WEB.relay.on())) { if (!it.thumb && !it.st) { const u = await webThumb(it); if (u && get(id)) { live.set(id, { ...live.get(id), data: { iu: u } }); redraw(id); } else if (get(id)) webCover(id); } return; } if (it.kind === 'web' || it.kind === 'yt' || it.kind === 'claude' || it.kind === 'gform' || it.st) return; const thumbed = it.thumb && !['ndb', 'npg', 'gsheet', 'gfolder', 'notion'].includes(it.kind); if (thumbed) return;
+    const c = await IDB.get('cache', key(it)); if (c && !live.has(id)) { live.set(id, { data: c.data, at: c.at }); redraw(id); if (Date.now() - c.at < (WEB ? 6e4 : STALE)) return; } want(id);
   }
   function want(id, force) { if (q.some(x => x.id === id)) return; q.push({ id, force }); live.set(id, { ...live.get(id), load: true, err: null }); redraw(id); pump(); }
   async function pump() {
-    while (run < 3 && q.length) { const { id } = q.shift(), it = get(id); if (!it) continue; run++; (async () => { try { const r = await load(it); const now = get(id); if (!now) return; if (r.patch) { const p = {}; for (const k in r.patch) if (JSON.stringify(now[k]) !== JSON.stringify(r.patch[k])) p[k] = r.patch[k]; if (p.kind && !small() && now.w === SIZE.notion[0] && now.h === SIZE.notion[1] && now.kind === 'notion' && SIZE[p.kind]) [p.w, p.h] = SIZE[p.kind]; if (now.nm) delete p.name; if (now.cov) delete p.thumb; if (Object.keys(p).length) quiet(id, p); } live.set(id, { data: r.data, at: Date.now() }); if (r.data && get(id)) IDB.set('cache', key(get(id)), { at: Date.now(), data: r.data }); } catch (e) { console.warn('preview', e); live.set(id, { ...live.get(id), load: false, err: why(e, SRV(it.kind)) }); } finally { run--; redraw(id); pump(); } })(); }
+    while (run < (WEB ? 10 : 3) && q.length) { const { id, force } = q.shift(), it = get(id); if (!it) continue; run++; (async () => { try { const r = await load(it, force); const now = get(id); if (!now) return; if (r.patch) { const p = {}; for (const k in r.patch) if (JSON.stringify(now[k]) !== JSON.stringify(r.patch[k])) p[k] = r.patch[k]; if (p.kind && !small() && now.w === SIZE.notion[0] && now.h === SIZE.notion[1] && now.kind === 'notion' && SIZE[p.kind] && roomy(now, ...SIZE[p.kind])) [p.w, p.h] = SIZE[p.kind]; if (now.nm) delete p.name; if (now.cov) delete p.thumb; if (Object.keys(p).length) quiet(id, p); } live.set(id, { data: r.data, at: Date.now() }); if (r.data && get(id)) IDB.set('cache', key(get(id)), { at: Date.now(), data: r.data }); if (WEB && r.data) WEB.relay.keep(id, r.data); } catch (e) { console.warn('preview', e); const { wipe, data: had, ...L } = live.get(id) || {}, g = WEB && WEB.relay.failed(e); live.set(id, { ...L, ...(wipe ? 0 : { data: had }), load: false, tried: Date.now(), err: g && (get(id)?.snap || (had && !wipe)) ? null : why(e, SRV(it.kind)) }); } finally { run--; redraw(id); pump(); } })(); }
   }
-  async function load(it) {
-    if (['notion', 'ndb', 'npg'].includes(it.kind)) return loadNotion(it); if (it.kind === 'canva') return loadCanva(it); if (it.kind === 'gfolder') { const [m, l] = await Promise.all([tool('Google Drive', 'get_file_metadata', { fileId: it.ref, excludeContentSnippets: true }), tool('Google Drive', 'search_files', { query: `parentId = '${it.ref.replace(/'/g, '')}'`, pageSize: 60, excludeContentSnippets: true })]); return { patch: { name: payload(m).title || it.name }, data: { files: (payload(l).files || []).map(f => ({ n: f.title, m: f.mimeType, u: f.viewUrl })) } }; }
+  /** 卡片放大後會不會壓到別人、或跑出所在的領域 */
+  function roomy(it, w, h) { const b = { x: it.x, y: it.y, w, h }, s = it.p && get(it.p); return ![...S.items.values()].some(o => o.id !== it.id && !['section', 'conn', 'ink', 'cmt'].includes(o.t) && !hid.get(o.id) && hits(rbox(o), b)) && (!s || (b.x + w <= s.x + s.w && b.y + h <= s.y + s.h)); }
+  async function load(it, force) {
+    if (['notion', 'ndb', 'npg'].includes(it.kind)) return WEB ? WEB.relay.load(it, force) : loadNotion(it); if (it.kind === 'canva') return loadCanva(it); if (it.kind === 'gfolder') { const [m, l] = await Promise.all([tool('Google Drive', 'get_file_metadata', { fileId: it.ref, excludeContentSnippets: true }), tool('Google Drive', 'search_files', { query: `parentId = '${it.ref.replace(/'/g, '')}'`, pageSize: 60, excludeContentSnippets: true })]); return { patch: { name: payload(m).title || it.name }, data: { files: (payload(l).files || []).map(f => ({ n: f.title, m: f.mimeType, u: f.viewUrl })) } }; }
     if (!it.ref) throw { code: 'tool_error', message: '這個網址裡看不出檔案編號' };
     const md = payload(await tool('Google Drive', 'get_file_metadata', { fileId: it.ref, excludeContentSnippets: true })), mime = md.mimeType || '', name = md.title || it.name, patch = { name, mm: mime, mt: md.modifiedTime }; const dl = async x => bytesOf(await tool('Google Drive', 'download_file_content', { fileId: it.ref, ...(x ? { exportMimeType: x } : {}) }, { cache: false }));
     const text = async () => { const p = payload(await tool('Google Drive', 'read_file_content', { fileId: it.ref })); const t = p.fileContent || p.content || p.text || p.textContent; return { patch, data: { text: String(t || '').replace(/\\([#*\-_.\\>[\]()])/g, '$1').slice(0, 6000) } }; };
@@ -1469,21 +1471,25 @@ const Preview = (() => {
     return el('div', {}, el('div', { class: 'calh' }, el('button', { 'data-act': 'mon:-1', 'aria-label': '上個月' }, icon('chevron-left')), `${Y} 年 ${M + 1} 月`, el('button', { 'data-act': 'mon:1', 'aria-label': '下個月' }, icon('chevron-right'))), el('div', { class: 'cal' }, [...'日一二三四五六'].map(c => el('div', { class: 'hd' }, c)), cells));
   }
   function act_(id, k, i, node) {
-    const it = get(id); if (k === 'retry') return want(id); if (k === 'reup') return retryUpload(id); if (k === 'cover') return pickCover(id); if (k === 'aiweb') return aiWeb(id); if (k === 'live') return goLive(id); if (k === 'shot') return webShot(id); if (k === 'mon') { month.set(id, (month.get(id) || 0) + +i); return redraw(id); }
-    if (k === 'view') { if ((it.dv || 0) === +i && !it.dm) return; act(() => upd(id, { dv: +i, dm: undefined })); const L = live.get(id); if (!L?.data) return redraw(id); live.set(id, { data: { ...L.data, rows: [] }, load: true }); redraw(id); IDB.get('cache', key(get(id))).then(c => { if (c && live.get(id).load) { live.set(id, { data: c.data, at: c.at, load: true }); redraw(id); } }); want(id); }
+    const it = get(id); if (k === 'retry') return want(id); if (k === 'reup') return retryUpload(id); if (k === 'cover') return pickCover(id); if (k === 'aiweb') return aiWeb(id); if (k === 'live') return goLive(id); if (k === 'shot') return webShot(id); if (k === 'rset') return WEB.relay.open(); if (k === 'mon') { month.set(id, (month.get(id) || 0) + +i); return redraw(id); }
+    if (k === 'view') { if ((it.dv || 0) === +i && !it.dm) return; act(() => upd(id, { dv: +i, dm: undefined })); const L = live.get(id); if (!L?.data) return redraw(id); live.set(id, { data: { ...L.data, rows: [] }, load: true, wipe: 1 }); redraw(id); IDB.get('cache', key(get(id))).then(c => { if (c && live.get(id).load) { live.set(id, { data: c.data, at: c.at, load: true }); redraw(id); } }); want(id); }
   }
   function viewMenu(id, at) { const it = get(id); menu([{ h: '這張卡怎麼顯示' }, { t: '跟 Notion 的檢視一樣', on: !it.dm, f: () => act(() => upd(id, { dm: undefined })) }, ...['table', 'board', 'gallery', 'list', 'calendar'].map(m => ({ i: VT[m][0], t: VT[m][1], on: it.dm === m, f: () => act(() => upd(id, { dm: m })) }))], at); }
   async function goLive(id) { if (WEB) { const n = webFrame(get(id)); if (!n) return; if (embeds.size > 5) { const o = embeds.keys().next().value; embeds.delete(o); redraw(o); } embeds.set(id, n); return redraw(id); } const em = await cap('embed'), it = get(id); if (!em) return toast('這裡沒辦法直接打開作品，請按右下角用新分頁開啟。'); const n = el('div', { style: 'width:100%;height:100%', title: it.name }, el('a', { href: it.url }, '開啟作品')); embeds.set(id, n); const m = $('.media', els.get(id)); m.replaceChildren(n); try { n._h = await em.render(n, { server: 'Artifacts', tool: 'render_artifact', input: { slug: it.url } }); if (!get(id)?.lv) quiet(id, { lv: 1 }); } catch (e) { embeds.delete(id); redraw(id); toast('打不開這個作品，可能沒有權限。'); } }
   async function openRow(id, url) {
     const it = get(id), d = data(id), r = d?.rows.find(x => x.url === url); if (!r) return; const T = titleP(d.schema), bd = el('div', { class: 'doc', style: 'padding:0' }, '讀取內容中…');
-    if (!live.get(id)?.data) { const k = nid(url), s = [...S.items.values()].find(i => i.snap?.d?.md != null && nid(i.url) === k); return dialog({ title: plainTxt(r[T]) || '未命名', link: safeUrl(url), body: [fields(cols(d.schema, d.views[it.dv || 0]?.dp), r, true), el('hr', { class: 'ln' }), el('div', { class: 'doc', style: 'padding:0' }, s?.snap.d.md.trim() ? mdView(s.snap.d.md) : el('p', { class: 'dim' }, s ? '這一頁沒有內文' : '內文要到 Notion 看，按上面的「開啟原檔」。'))] }); }
+    if (WEB || !live.get(id)?.data) {
+      const k = nid(url), s = [...S.items.values()].find(i => i.snap?.d?.md != null && nid(i.url) === k), up = WEB && WEB.relay.on(), put = m => bd.replaceChildren(m.trim() ? mdView(m) : el('p', { class: 'dim' }, '這一頁沒有內文')); if (s) put(s.snap.d.md); else if (!up) bd.replaceChildren(el('p', { class: 'dim' }, '內文要到 Notion 看，按上面的「開啟原檔」。'));
+      if (up) WEB.relay.body(url).then(put, e => { if (!s) bd.textContent = why(e, 'Notion'); }); return dialog({ title: plainTxt(r[T]) || '未命名', link: safeUrl(url), body: [fields(cols(d.schema, d.views[it.dv || 0]?.dp), r, true), el('hr', { class: 'ln' }), bd] });
+    }
     const ed = p => { if (!['select', 'status', 'checkbox'].includes(p.type) || p.readOnly) return null; const s = el('select', { 'aria-label': p.name }, p.type !== 'checkbox' && el('option', { value: '' }, '（空白）'), optsOf(p).map(o => el('option', { value: o }, optN(o)))); s.value = String(r[p.name] ?? (p.type === 'checkbox' ? '__NO__' : '')); s.onchange = async () => { s.disabled = true; try { await tool('Notion', 'notion-update-page', { page_id: url, command: 'update_properties', properties: { [p.name]: s.value || null } }); r[p.name] = s.value; toast('已更新到 Notion'); want(id); } catch (e) { s.value = String(r[p.name] ?? ''); toast(why(e, 'Notion')); } s.disabled = false; }; return s; };
     dialog({ title: plainTxt(r[T]) || '未命名', link: safeUrl(url), body: [el('dl', { class: 'props' }, Object.values(d.schema).filter(p => p.type !== 'title' && p.type !== 'button').flatMap(p => { const v = ed(p) || val(p, r); return v == null || (Array.isArray(v) && !v.length) ? [] : [el('dt', {}, p.name), el('dd', {}, v)]; })), el('hr', { style: 'border:0;border-top:1px solid var(--line);margin:0 0 12px' }), bd] });
     try { const f = payload(await tool('Notion', 'notion-fetch', { id: url })), m = (f.text || '').match(/<content>\n?([\s\S]*?)\n?<\/content>/)?.[1] || ''; bd.replaceChildren(m.trim() ? mdView(m) : el('p', { style: 'color:var(--ink2)' }, '這一頁沒有內文')); } catch (e) { bd.textContent = why(e, 'Notion'); }
   }
-  return { render, redraw, keep, see, want, live, act: act_, openRow, viewMenu, dbView, pageView, data, sheet, foot, refresh(id) { const it = get(id); if (WEB) { embeds.delete(id); live.delete(id); seen.delete(id); if (it.kind === 'web' && !it.cov) return webShot(id); redraw(id); return see(it); } if (it.kind === 'claude') { try { embeds.get(id)?._h?.remove(); } catch { } embeds.delete(id); redraw(id); return goLive(id); } if (['web', 'yt', 'gform'].includes(it.kind)) return aiWeb(id); if (it.cov) toast('這張用的是你自己放的封面，會保留；其他資料會更新。'); want(id, true); }, reset() { for (const n of embeds.values()) try { n._h?.remove(); } catch { } live.clear(); seen.clear(); embeds.clear(); q.length = 0; }, drop(id) { try { embeds.get(id)?._h?.remove(); } catch { } live.delete(id); seen.delete(id); embeds.delete(id); } };
+  return { render, redraw, keep, see, want, live, act: act_, openRow, viewMenu, dbView, pageView, data, sheet, foot, fresh() { for (const [id, i] of S.items) if (NOTION.has(i.kind) || (['web', 'canva'].includes(i.kind) && !i.thumb && !live.get(id)?.data)) { seen.delete(id); live.delete(id); if (els.get(id)?._on) { redraw(id); see(i); } } }, again(age) { if (document.hidden || (WEB && !WEB.relay.on())) return; for (const [id, e] of els) { const it = get(id), L = live.get(id), at = WEB ? L?.at || L?.tried || 0 : L?.at; if (e._on && it && !it.st && (WEB ? NOTION.has(it.kind) : it.kind === 'ndb' && at) && !L?.load && Date.now() - at > age) want(id); } }, refresh(id) { const it = get(id); if (WEB) { if (NOTION.has(it.kind) && WEB.relay.on()) return want(id, true); embeds.delete(id); live.delete(id); seen.delete(id); if (it.kind === 'web' && !it.cov) return webShot(id); redraw(id); return see(it); } if (it.kind === 'claude') { try { embeds.get(id)?._h?.remove(); } catch { } embeds.delete(id); redraw(id); return goLive(id); } if (['web', 'yt', 'gform'].includes(it.kind)) return aiWeb(id); if (it.cov) toast('這張用的是你自己放的封面，會保留；其他資料會更新。'); want(id, true); }, reset() { for (const n of embeds.values()) try { n._h?.remove(); } catch { } live.clear(); seen.clear(); embeds.clear(); q.length = 0; }, drop(id) { try { embeds.get(id)?._h?.remove(); } catch { } live.delete(id); seen.delete(id); embeds.delete(id); } };
 })();
-setInterval(() => { if (document.hidden) return; for (const [id, e] of els) { const it = get(id), L = Preview.live.get(id); if (e._on && it?.kind === 'ndb' && L?.at && !L.load && Date.now() - L.at > 3e5) Preview.want(id); } }, 60000);
+setInterval(() => Preview.again(3e5), 60000);
+if (WEB) { document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => Preview.again(6e4), 2500); }); addEventListener('online', () => setTimeout(() => Preview.again(6e4), 2500)); } // 切回來先等雲端同步好，再抓 Notion
 
 // ───────── 檔案 → Google 雲端硬碟 ─────────
 function pickFiles(at) { const p = at || toWorld(innerWidth / 2, innerHeight / 2 - 40), i = $('#pick'); i.onchange = () => { const f = [...i.files]; i.value = ''; if (f.length) addFiles(f, p); }; i.click(); }
@@ -1503,7 +1509,7 @@ async function doUpload(id, f) {
     const m = await cap('mcp'); if (!m) throw { code: 'off' }; if (!WEB && f.size > 16 * 1048576) throw { code: 'toobig' }; const type = f.type || MIME[f.name.split('.').pop().toLowerCase()] || 'application/octet-stream', parent = await driveFolder(), base = { title: f.name, contentMimeType: type, disableConversionToGoogleType: true, ...(parent ? { parentId: parent } : 0) };
     const lt = await m.listTools().catch(() => ({})); let r; if (lt.fileArgs) r = await m.callTool('Google Drive', 'create_file', { ...base, base64Content: { $file: { data: f, name: f.name, type } } }); else if (f.size < 720000) r = await m.callTool('Google Drive', 'create_file', { ...base, base64Content: await new Promise((ok, no) => { const R = new FileReader(); R.onload = () => ok(R.result.split(',')[1]); R.onerror = no; R.readAsDataURL(f); }) }); else throw { code: 'nofile' };
     const p = payload(r), o = p.file || p; if (!o.id) throw { message: '雲端硬碟沒有回傳檔案編號' }; quiet(id, { st: undefined, ref: o.id, url: safeUrl(o.viewUrl) || `https://drive.google.com/file/d/${o.id}/view` }); IDB.del('blobs', 'up:' + id); toast(`「${f.name}」已存到 Google 雲端硬碟`, null, 3000);
-  } catch (e) { console.warn('upload', e); if (e?.code === 'tool_error' && S.settings?.folder) { S.settings = {}; LS.set('folder', null); } const err = why(e, 'Google Drive'); quiet(id, { st: get(id)?.t === 'card' ? 'err' : undefined, err }); toast(`「${f.name}」還沒上傳：${err}`, [WEB ? webFix(e) : '再試一次', () => retryUpload(id)], 9000); }
+  } catch (e) { console.warn('upload', e); if (e?.code === 'tool_error' && S.settings?.folder) { S.settings = { ...S.settings, folder: undefined }; LS.set('folder', null); } const err = why(e, 'Google Drive'); quiet(id, { st: get(id)?.t === 'card' ? 'err' : undefined, err }); toast(`「${f.name}」還沒上傳：${err}`, [WEB ? webFix(e) : '再試一次', () => retryUpload(id)], 9000); }
 }
 async function retryUpload(id) { if (WEB && !await webDrive()) return; const f = await IDB.get('blobs', 'up:' + id); if (!f) return toast('檔案已經不在這台裝置的暫存裡，請再拖進來一次。'); upload(id, f); }
 async function uploadImage(id) { const it = get(id), u = await blobUrl(it.img); let b = it.img.startsWith('lb:') ? await IDB.get('blobs', it.img) : await fetch(u).then(r => r.blob()).catch(() => null); if (!b) return toast('讀不到這張圖，請直接把原檔拖進白板。'); const n = /\.\w{3,4}$/.test(it.name || '') ? it.name : `白板圖片 ${new Date().toISOString().slice(0, 10)}.${b.type.includes('png') ? 'png' : 'jpg'}`; upload(id, new File([b], n, { type: b.type })); toast('上傳中…', null, 2000); }
@@ -1518,9 +1524,9 @@ const V = { id: null, draw: null };
 async function openViewer(id) {
   const it = get(id); if (!it) return; if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
   const body = el('div', {}); V.id = id; const D = dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body, onclose() { V.id = V.draw = null; } }); D.bd.addEventListener('click', e => { const r = e.target.closest('[data-row]'), a = e.target.closest('[data-act]'); if (a) { e.preventDefault(); const [k, i] = a.dataset.act.split(':'); if (k === 'view' || k === 'mon') Preview.act(id, k, i); } else if (r && !e.target.closest('a')) Preview.openRow(id, r.dataset.row); });
-  if (it.t === 'image') { body.append(el('div', { class: 'pgs' }, el('img', { src: await blobUrl(it.img), alt: it.name || '圖片' }))); return; } const L = () => Preview.data(id), at = it.snap && !Preview.live.get(id)?.data && el('p', { class: 'hint' }, `這是 ${fmtDate(it.snap.at)} 的內容。要看最新的，請按「開啟原檔」。`);
+  if (it.t === 'image') { body.append(el('div', { class: 'pgs' }, el('img', { src: await blobUrl(it.img), alt: it.name || '圖片' }))); return; } if (WEB && NOTION.has(it.kind) && WEB.relay.on() && !Preview.live.get(id)?.load && Date.now() - (Preview.live.get(id)?.at || 0) > 6e4) Preview.want(id); const L = () => Preview.data(id), at = () => it.snap && !Preview.live.get(id)?.data && el('p', { class: 'hint' }, `這是 ${fmtDate(it.snap.at)} 的內容。要看最新的，請按「開啟原檔」。`);
   if (it.kind === 'claude' && !WEB) { const em = await cap('embed'); if (!em) return body.append('這裡沒辦法直接打開，請按「開啟原檔」。'); const n = el('div', { style: 'height:72vh', title: it.name }, el('a', { href: it.url }, '開啟作品')); body.append(n); return em.render(n, { server: 'Artifacts', tool: 'render_artifact', input: { slug: it.url } }).catch(() => { }); }
-  if (it.kind === 'ndb') { V.draw = () => { const d = L(); if (d?.schema) { const v = Preview.dbView(get(id), d, true); v.className = ''; body.replaceChildren(at || '', v); } }; V.draw(); if (!L()) body.textContent = WEB ? '這張卡片還沒有預覽，請按「開啟原檔」到 Notion 看。' : '讀取中…'; return; } if (it.kind === 'npg') { V.draw = () => L()?.md != null && body.replaceChildren(at || '', el('div', { style: 'max-width:760px;margin:auto' }, Preview.pageView(L(), 1500))); V.draw(); return; } if (at) body.append(at);
+  if (it.kind === 'ndb') { V.draw = () => { const d = L(); if (d?.schema) { const v = Preview.dbView(get(id), d, true); v.className = ''; body.replaceChildren(at() || '', v); } }; V.draw(); if (!L()) body.textContent = WEB ? '這張卡片還沒有預覽，請按「開啟原檔」到 Notion 看。' : '讀取中…'; return; } if (it.kind === 'npg') { V.draw = () => L()?.md != null && body.replaceChildren(at() || '', el('div', { style: 'max-width:760px;margin:auto' }, Preview.pageView(L(), 1500))); V.draw(); return; } if (at()) body.append(at());
   if (L()?.rows) return body.append(Preview.sheet(L().rows, 500)); if (L()?.files) return body.append(el('ul', { class: 'fl' }, L().files.map(f => el('li', {}, el('a', { href: safeUrl(f.u) || '#', target: '_blank', rel: 'noopener' }, icon('file-text'), f.n))))); if (L()?.text) return body.append(el('div', { class: 'doc' }, mdView(L().text, 800)));
   const pg = el('div', { class: 'pgs' }); body.append(pg); const im = it.thumb && await blobUrl(it.thumb); if (im) pg.append(el('img', { src: im, alt: '第一頁' })); const isPdf = it.mm === 'application/pdf' || it.kind === 'gdoc' || it.kind === 'gslide' || /\.pdf$/i.test(it.name || '');
   if (isPdf && it.ref) { const note = el('p', { class: 'hint' }, '讀取全部頁面中…'); pg.append(note); try { const b = bytesOf(await tool('Google Drive', 'download_file_content', { fileId: it.ref, ...(it.kind === 'gdoc' || it.kind === 'gslide' ? { exportMimeType: 'application/pdf' } : {}) }, { cache: false })), d = await pdfOpen(b), n = Math.min(d.numPages, 40); pg.replaceChildren(); for (let i = 1; i <= n && V.id === id; i++) pg.append(await pdfPage(d, i, 1100)); if (d.numPages > n) pg.append(el('p', { class: 'hint' }, `先顯示前 ${n} 頁，共 ${d.numPages} 頁。`)); } catch (e) { note.textContent = why(e, 'Google Drive'); } return; }
@@ -1617,10 +1623,10 @@ async function importPack(d) {
   // 整塊領域被搬走過也沒關係：只要裡面的相對位置沒變，就在新位置套用
   const near = (a, b) => Math.abs(a - b) < 1.5, off = g => { const [id, { from: f }] = g[0], o = get(id); return o ? [o.x - f[0], o.y - f[1]] : [0, 0]; }, same = g => { const [dx, dy] = off(g); return g.every(([id, { from: f }]) => { const i = get(id); return i && near(i.x, f[0] + dx) && near(i.y, f[1] + dy) && near(i.w, f[2]) && near(i.h, f[3]); }); }, G = (Array.isArray(d.geo) ? d.geo : []).map(Object.entries).filter(g => g.length && same(g));
   if (G.length) act(() => { for (const g of G) { const [dx, dy] = off(g); for (const [id, { to: [x, y, w, h] }] of g) upd(id, { x: x + dx, y: y + dy, w, h }); } }); for (const i of here()) Preview.redraw(i.id);
-  t.remove(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt'].includes(i.kind)).length;
+  t.remove(); if (WEB) webMiss(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt'].includes(i.kind)).length;
   toast((n || m ? `已補上 ${[n && n + ' 張預覽圖', m && m + ' 張卡片的內容'].filter(Boolean).join('、')}。` : '預覽都已經是最新的。') + (no ? `還有 ${no} 張沒有預覽。` : '每張卡片都有預覽了。') + (G.length ? '放 Notion 內容的卡片有加大。' : ''), G.length ? ['還原大小', undo] : null, 12000);
 }
-function importJson() { const i = $('#pickjson'); i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app === 'lingyu-whiteboard' && (d.covers || d.snaps)) return await importPack(d); if (d.app !== 'lingyu-whiteboard' || !Array.isArray(d.items)) throw 0; const m = {}; for (const [k, u] of Object.entries(d.blobs || {})) if (/^data:image\/[\w+.-]+;base64,/.test(u)) m[k] = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); const good = d.items.filter(o => o && typeof o.id === 'string' && /^[\w-]{1,60}$/.test(o.id) && (Render[o.t] || (o.t === 'conn' && o.a && o.b))); const b = newBoard(String(d.board?.name || '匯入的白板').slice(0, 80)); b.bg = d.board?.bg || 'dots'; await openBoard(b.id); act(() => { for (const o of good) put({ ...o, ...(o.img && { img: m[o.img] || o.img }), ...(o.thumb && { thumb: m[o.thumb] || o.thumb }) }); }); undoS.length = 0; hello(); fitAll(0); toast(`已匯入 ${good.length} 個物件，放在新的白板裡。`); } catch { toast('這不是領域白板的備份檔，請選之前匯出的 .json 檔。'); } }; i.click(); }
+function importJson() { const i = $('#pickjson'); if (WEB && isTouch) i.removeAttribute('accept'); /* 手機的檔案管理員常把 .json 認成別的類型，限制了反而選不到 */ i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app === 'lingyu-whiteboard' && (d.covers || d.snaps)) return await importPack(d); if (d.app !== 'lingyu-whiteboard' || !Array.isArray(d.items)) throw 0; const m = {}; for (const [k, u] of Object.entries(d.blobs || {})) if (/^data:image\/[\w+.-]+;base64,/.test(u)) m[k] = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); const good = d.items.filter(o => o && typeof o.id === 'string' && /^[\w-]{1,60}$/.test(o.id) && (Render[o.t] || (o.t === 'conn' && o.a && o.b))); const b = newBoard(String(d.board?.name || '匯入的白板').slice(0, 80)); b.bg = d.board?.bg || 'dots'; await openBoard(b.id); act(() => { for (const o of good) put({ ...o, ...(o.img && { img: m[o.img] || o.img }), ...(o.thumb && { thumb: m[o.thumb] || o.thumb }) }); }); undoS.length = 0; hello(); fitAll(0); toast(`已匯入 ${good.length} 個物件，放在新的白板裡。`); } catch { toast('這不是領域白板的備份檔，請選之前匯出的 .json 檔。'); } }; i.click(); }
 
 // ───────── AI ─────────
 async function ai(prompt, o = {}) { const s = await cap('sample'); if (!s) throw { code: 'off' }; return o.json ? s.json(prompt, o.opt) : s(prompt, o.opt); }
@@ -1699,7 +1705,20 @@ async function adoptFrom(src) {
   for (const [k, b] of bs) { if (k !== 'main' && mine.has(k)) continue; const { tmp, ...r } = b; r.id = mb(k); r.parent = mb(r.parent); await IDB.set('boards', r.id, r); wd.push([boardKey(r.id), 1]); }
   await IDB.many('items', wi); await IDB.many('dirty', wd); if (!skip.size) await G.clear(); const l = (() => { try { return localStorage.getItem(`lywb.${src}.last`); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); if (its.length) setTimeout(() => toast(isOld ? `已把原本的 ${its.length} 個物件搬過來。` : `已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
 }
+/** 一般網頁、公開的 Canva：請轉接站抓網頁自己準備的封面圖和標題。每張卡片只自動抓一次 */
+const covering = new Set();
+async function webCover(id) {
+  const it = get(id); if (!it || it.thumb || it.cov || it.cq || it.shot || covering.has(id) || !['web', 'canva'].includes(it.kind) || !WEB.relay.on() || !/^https:\/\//.test(it.url || '')) return; if (it.kind === 'canva' && !WEB.frameUrl(it)) return; covering.add(id);
+  try { const c = (await WEB.relay.cover(it.url)).cover; if (!get(id)) return; const img = c?.img && /^data:image\/[\w+.-]+;base64,/.test(c.img) ? await saveBlob((await shrink(new Blob([b64bytes(c.img.split(',')[1])], { type: c.img.slice(5, c.img.indexOf(';')) }), 900)).blob) : null, now = get(id); if (!now) return; quiet(id, { cq: 1, ...(img && !now.thumb && { thumb: img }), ...(c?.title && !now.nm && now.kind === 'web' && { name: c.title.slice(0, 80) }), ...(c?.text && !img && !now.ds && now.kind === 'web' && { ds: c.text.slice(0, 240) }) }); Preview.redraw(id); }
+  catch (e) { WEB.relay.failed(e); } finally { covering.delete(id); }
+}
+/** 有好幾張卡片沒有預覽時，把「匯入預覽包」直接放在畫面上 */
+function webMiss() {
+  const L = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && ['canva', 'claude', 'notion', 'ndb', 'npg', 'gfolder'].includes(i.kind) && !Preview.data(i.id) && !(NOTION.has(i.kind) && WEB.relay.on())), k = S.bid + ':' + L.length, m = $('#miss'), show = L.length > 2 && S.loaded && !S.present && LS.get('missNo') !== k; if (!show) return m?.remove(); if (m?.dataset.k === k) return;
+  const n = el('div', { id: 'miss', class: 'pn', 'data-k': k }, icon('image'), el('span', {}, `${L.length} 張卡片沒有預覽`), btn('匯入預覽包', 'upload', importJson, 'pri sm'), el('button', { class: 'ib', 'aria-label': '先不要', onclick: () => { LS.set('missNo', k); n.remove(); } }, icon('x'))); m ? m.replaceWith(n) : document.body.append(n);
+}
 function webReady() {
+  setInterval(() => document.hidden || webMiss(), 3000);
   WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40)), 600);
   setTimeout(() => webUpdate(false), 4000); setInterval(() => webUpdate(false), 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) webUpdate(false); });
 }
@@ -1718,7 +1737,9 @@ const imgOk = u => new Promise(r => { const i = new Image(), T = setTimeout(() =
 async function webThumb(it) { const u = it.shot && it.kind === 'web' ? WEB.shotUrl(it.url) : WEB.thumbUrl(it); return u && await imgOk(u) ? u : null; }
 function webPlain(it, plain, face) {
   if (it.kind === 'web') return face(it); if (WEB.frameUrl(it)) return plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live');
-  const n = { claude: 'Claude 作品', notion: 'Notion', npg: 'Notion', ndb: 'Notion', canva: '私人的 Canva 設計' }[it.kind]; return plain(it, el('p', {}, n ? n + '要登入才看得到，這裡還沒有預覽' : '這種連結沒有預覽'), btn('放封面圖', 'image', () => { }, 'sm'), 'cover');
+  const n = { claude: 'Claude 作品', notion: 'Notion', npg: 'Notion', ndb: 'Notion', canva: '私人的 Canva 設計' }[it.kind]; if (NOTION.has(it.kind) && !WEB.relay.on()) return plain(it, el('p', {}, '還沒有內容'), btn('開啟自動更新', 'refresh-cw', () => { }, 'sm pri'), 'rset');
+  if (NOTION.has(it.kind)) { const L = Preview.live.get(it.id); if (L?.load) return plain(it, el('p', {}, '正在讀 Notion…')); if (L?.err) return plain(it, null); }
+  return plain(it, el('p', {}, n ? '還沒有預覽圖' : '這種連結沒有預覽'), btn('放封面圖', 'image', () => { }, 'sm'), 'cover');
 }
 function webFrame(it) { const u = WEB.frameUrl(it); return u ? el('iframe', { class: 'fr', src: u, title: it.name || '預覽', loading: 'lazy', allow: 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-storage-access-by-user-activation' }) : null; }
 /** 網頁截圖：網址會傳給 WordPress 的 mShots 服務，所以第一次先問 */
@@ -1736,12 +1757,131 @@ function webSettings(open) {
   const D = dialog({ title: '設定', body: [
     sec('acct', 'users', '帳號', u ? st : '還沒登入', u ? [el('p', {}, '目前登入：', el('b', {}, u.email || u.displayName || 'Google 帳號')), el('p', { class: 'hint' }, '用同一個 Google 帳號在別的裝置登入，就會看到同一份白板。'), row(btn(WEB.hasDrive() ? '雲端硬碟已連線' : '連接雲端硬碟', 'folder', async e => { if (await webDrive()) toast('雲端硬碟已連線'); }), btn('登出', 'lock-open', async () => { if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端。登出後要再登入同一個帳號才會補傳。`, '還是登出')) return; if (!Sync.dirty.size && !(await IDB.range('blobs', 'up:')).length) await IDB.clear().catch(() => { }); WEB.signOut(); } /* 都存到雲端了，就不在這台裝置留資料 */))] : [el('p', {}, '登入後，白板會存在你的帳號裡，換手機、換電腦都在。'), row(btn('用 Google 登入', 'users', webSignIn, 'pri'))]),
     sec('gen', 'grid-3x3', '一般', '底紋、對齊、滾輪', tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
-    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
+    sec('notion', 'database', 'Notion 自動更新', WEB.relay.on() ? '已開啟' : '還沒開', el('p', {}, WEB.relay.on() ? 'Notion 卡片打開時、切回來時、還有每 5 分鐘會自動更新；新貼上的網頁也會自己抓封面。' : '開啟之後，Notion 卡片會自己顯示最新的欄位和內容，新貼上的網頁也會自己抓封面。免費，設定一次就好。'), row(btn(WEB.relay.on() ? '檢查與設定' : '開始設定', 'refresh-cw', () => { D.close(); u ? WEB.relay.open() : webSignIn(); }, WEB.relay.on() ? '' : 'pri'))),
+    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, 'Notion 自動更新用的是你自己 Google 帳號裡的轉接站，金鑰只存在那裡，不會放進白板或備份檔。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
     sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
     sec('upd', 'refresh-cw', '更新', upd, el('p', {}, '開啟時會自動檢查新版本，更新不會動到你的白板。'), row(btn(newVer ? '立即更新' : '檢查更新', 'refresh-cw', () => newVer ? WEB.update() : webUpdate(true)))),
     sec('about', 'circle-question-mark', '關於', 'KM 領域白板', el('p', {}, `KM 領域白板 ${WEB.version}`), row(el('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, icon('external-link'), '在 GitHub 看程式'), btn('怎麼用', 'circle-question-mark', () => { D.close(); openHelp(); })))] });
 }
 async function webUpdate(say) { try { const v = await WEB.latest(); if (v.version && v.version !== WEB.version) { if (say || newVer?.version !== v.version) toast(`有新版本 ${v.version}${v.notes?.[0] ? '：' + v.notes[0] : ''}`, ['更新', () => WEB.update()], 15000); newVer = v; } else if (say) toast(`已經是最新版 ${WEB.version}`); } catch { if (say) toast('現在查不到版本資訊，請檢查網路。'); } }
 function webInstall() { const li = (h, ...s) => [el('h3', { style: 'margin:14px 0 4px;font-size:17px' }, h), el('ol', { style: 'margin:0;padding-left:1.4em;line-height:1.7' }, s.map(x => el('li', {}, x)))]; dialog({ title: '電腦和手機怎麼打開', body: [el('p', {}, '任何裝置打開 ', el('b', {}, location.host + location.pathname), '，登入同一個 Google 帳號就是同一塊白板。'), WEB.canInstall && btn('現在安裝成 App', 'monitor-down', () => WEB.install(), 'pri'), li('Android（Chrome）', '右上 ⋮ → Add to Home screen（加到主畫面）→ Install（安裝）', '之後在其他 App 按「分享」，可以直接選 KM 領域白板，網址就變成卡片'), li('Windows（Chrome 或 Edge）', '網址列右邊的安裝圖示 → Install（安裝）', '開始功能表和桌面會多一個圖示'), li('iPhone、iPad（Safari）', '分享 → Add to Home Screen（加入主畫面）')] }); }
+// ───────── Notion 轉接站：讓線上版的 Notion 卡片自動更新 ─────────
+//   白板 ──登入憑證──▶ 使用者自己的 Google Apps Script（relay.txt） ──金鑰──▶ Notion 官方介面
+//   金鑰只存在使用者的 Apps Script 裡；這裡只記得轉接站的網址（跟著帳號同步，不會寫進備份檔）
+const NOTION = new Set(['notion', 'ndb', 'npg']);
+Object.assign(WEBWHY, {
+  relay_offline: '現在沒有網路。', relay_slow: 'Notion 轉接站太久沒有回應，等一下會自動再試。',
+  relay_down: '連不到 Notion 轉接站。多半是部署時 Who has access（誰可以存取）沒有選 Anyone（所有人），或是網址貼錯了。',
+  relay_login: '轉接站查不到你的登入，請把白板登出再登入一次。', relay_notyou: '這個轉接站是另一個 Google 帳號建的。請用建立它的那個帳號登入白板。',
+  relay_nokey: '轉接站裡還沒有 Notion 金鑰。', relay_badkey: 'Notion 不接受這把金鑰。請確認有整段複製，開頭是 ntn_。', relay_expired: 'Notion 金鑰過期或被撤銷了，請換一把新的。',
+  relay_quota: '今天問 Notion 的次數用完了，明天會自動恢復。', relay_scope: '轉接站的授權沒有給齊。請到 Apps Script 重新部署一次，出現勾選畫面時全部勾起來。',
+  notion_404: '這把金鑰看不到這一頁。可能在另一個 Notion 工作區，或還沒分享給它。', notion_403: '這把金鑰沒有讀取內容的權限。',
+});
+WEB.relay = (() => {
+  const RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]{20,200}\/exec$/; let was = null, told = '', lastOk = 0;
+  const url = () => { const u = S.settings?.relay ?? LS.get('relay'); return WEB.user && typeof u === 'string' && RE.test(u) ? u : null; }, on = () => !!url();
+  function save(u) { S.settings = { ...S.settings, relay: u || '' }; LS.set('relay', u || ''); Sync.db?.doc('meta/settings').set(S.settings).catch(() => { }); told = ''; wake(true); }
+  /** 設定從雲端同步進來、或剛設好時：重新抓看得到的 Notion 卡片 */
+  function wake(force) { if (S.settings?.relay != null) LS.set('relay', S.settings.relay); const u = url(); if (u === was && !force) return; was = u; meta.clear(); Preview.fresh(); webMiss(); }
+
+  // ── 跟轉接站說話：很短時間內的問題合併成一次 ──
+  async function post(o, u = url()) {
+    if (!u) throw { code: 'relay_down' }; const t = await WEB.idToken().catch(() => null); if (!t) throw { code: navigator.onLine ? 'signin' : 'relay_offline' };
+    const ac = new AbortController(), T = setTimeout(() => ac.abort(), 80000); let r, j;
+    try { r = await fetch(u, { method: 'POST', body: JSON.stringify({ ...o, t }), signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); j = await r.json(); }
+    catch { throw { code: !navigator.onLine ? 'relay_offline' : ac.signal.aborted ? 'relay_slow' : 'relay_down' }; } finally { clearTimeout(T); }
+    if (!j?.ok) throw { code: 'relay_' + (j?.code || 'down'), message: j?.message }; return j;
+  }
+  const Q = []; let qt = 0;
+  const call = (p, q, b) => new Promise((ok, no) => { Q.push({ c: { p, ...(q && { q }), ...(b && { b }) }, ok, no }); qt ||= setTimeout(flush, 40); });
+  async function flush() {
+    const L = Q.splice(0, 30); qt = Q.length ? setTimeout(flush, 0) : 0;
+    try { const j = await post({ calls: L.map(x => x.c) }); lastOk = Date.now(); told = ''; L.forEach((x, i) => { const r = j.r[i]; r.s === 200 ? x.ok(r.b) : x.no({ code: { 401: 'relay_expired', 403: 'notion_403', 404: 'notion_404', 429: 'rate_limited' }[r.s] || 'tool_error', message: r.m || r.c }); }); }
+    catch (e) { L.forEach(x => x.no(e)); }
+  }
+
+  // ── 把 Notion 官方格式換成卡片用的格式 ──
+  const TY = { rich_text: 'text', people: 'person' }, nm = n => n === 'url' || n === 'id' ? n + '\u200b' : n, dec = s => { try { return decodeURIComponent(s); } catch { return s; } };
+  const rt = a => (a || []).map(x => x.plain_text ?? x.text?.content ?? '').join(''), emoji = i => i?.type === 'emoji' && i.emoji.length < 9 ? i.emoji : undefined, k32 = s => String(s || '').replace(/-/g, '').replace(/^view:\/\//, '');
+  const day = d => !d?.start ? null : [d.start, d.end].filter(Boolean).map(x => x.length > 10 ? fmtDate(x) : x.replace(/-/g, '/')).join(' – ');
+  /** 一個欄位的值 → 文字、數字或清單 */
+  function one(p) {
+    const v = p?.[p.type]; if (v == null) return null; switch (p.type) {
+      case 'title': case 'rich_text': return rt(v); case 'select': case 'status': return v.name; case 'multi_select': return v.map(x => x.name); case 'date': return day(v); case 'checkbox': return v ? '__YES__' : '__NO__';
+      case 'people': return v.map(u => u.name || '（沒有名字）'); case 'created_by': case 'last_edited_by': return v.name || null; case 'files': return v.map(f => f.name || '檔案'); case 'relation': return v.map(x => 'https://www.notion.so/' + k32(x.id));
+      case 'unique_id': return v.number == null ? null : (v.prefix ? v.prefix + '-' : '') + v.number; case 'verification': return { verified: '已驗證', expired: '驗證過期' }[v.state] || null; case 'place': return v.name || v.address || null;
+      case 'formula': case 'rollup': { const x = v[v.type]; if (x == null) return null; if (v.type === 'boolean') return x ? '是' : '否'; if (v.type === 'date') return day(x); if (v.type === 'array') return [...new Set(x.flatMap(y => one(y) ?? []).map(y => y === '__YES__' ? '是' : y === '__NO__' ? '否' : y))]; return typeof x === 'object' ? null : x; }
+      default: return typeof v === 'object' ? null : v;
+    }
+  }
+  function rowOf(pg) {
+    const r = {}; for (const [k, p] of Object.entries(pg.properties || {})) { const n = nm(k); if (p.type === 'date') { if (p.date) { r[`date:${n}:start`] = p.date.start; if (p.date.end) r[`date:${n}:end`] = p.date.end; r[`date:${n}:is_datetime`] = p.date.start.length > 10 ? 1 : 0; } continue; } const v = one(p); if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) r[n] = typeof v === 'string' ? v.slice(0, 2000) : v; }
+    r.url = pg.url; return r;
+  }
+  /** 圖片網址帶有一小時就失效的簽章，拿掉，內容才能比對有沒有真的改變 */
+  const clean = s => String(s || '').replace(/(https:\/\/[^\s)"'?]+)\?[^\s)"']*X-Amz-[^\s)"']*/g, '$1').slice(0, 60000);
+
+  const meta = new Map(), old = (k, force, f) => { const m = meta.get(k); if (m && Date.now() - m.at < (force ? 5000 : 6e5)) return m.p; const p = f(); meta.set(k, { at: Date.now(), p }); p.catch(() => meta.delete(k)); return p; }; // 欄位和檢視不常改，10 分鐘內不重問
+  const source = (id, force) => old('s' + id, force, async () => { const P = Object.values((await call('data_sources/' + id)).properties || {}); return { ids: new Map(P.map(p => [dec(p.id), nm(p.name)])), schema: Object.fromEntries(P.map(p => [nm(p.name), { name: nm(p.name), type: TY[p.type] || p.type, ...(p[p.type]?.options && { options: p[p.type].options.map(o => ({ name: o.name, color: o.color })) }) }])) }; });
+  const base = (id, force) => old('d' + id, force, async () => { const [d, l] = await Promise.all([call('databases/' + id), call('views', { database_id: id }).catch(e => { if (/^relay_/.test(e.code)) throw e; return { results: [] }; })]), v = await Promise.all((l.results || []).slice(0, 16).map(x => call('views/' + x.id).catch(() => null))); return { d, vs: v.filter(x => x?.name != null && !['form', 'dashboard'].includes(x.type)) }; });
+  async function rowsOf(sid, v) {
+    const q = b => call(`data_sources/${sid}/query`, null, { page_size: 100, ...b }); if (!v?.filter && !v?.sorts?.length) return q();
+    try { return await q({ ...(v.filter && { filter: v.filter }), ...(v.sorts?.length && { sorts: v.sorts }) }); } catch (e) {
+      if (e.code !== 'tool_error') throw e; const [all, l] = await Promise.all([q(), call(`views/${v.id}/queries`, null, { page_size: 100 })]), by = new Map(all.results.map(r => [r.id, r])); return { results: l.results.map(r => by.get(r.id)).filter(Boolean), has_more: all.has_more || l.has_more }; // 有些篩選條件不能直接拿來查，改請 Notion 照檢視列出順序
+    }
+  }
+  async function page(it, id, force) {
+    const [p, m] = await Promise.all([call('pages/' + id), call(`pages/${id}/markdown`, { markdown_version: 'v2' })]), ds = p.parent?.data_source_id, s = ds && await source(ds, force).catch(() => null), t = Object.values(p.properties || {}).find(x => x.type === 'title');
+    return { patch: { kind: 'npg', name: rt(t?.title) || it.name, ic: emoji(p.icon) }, data: { md: clean(m.markdown), ...(s ? { schema: s.schema, row: rowOf(p) } : 0) } };
+  }
+  async function db(it, id, force) {
+    const B = await base(id, force), had = (Preview.data(it.id)?.views || []).map(v => k32(v.u)), at = v => { const i = had.indexOf(k32(v.id)); return i < 0 ? 1e3 : i; }, vs = B.vs.map((v, i) => [at(v), i, v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); // 檢視的順序照原本的，切到第幾個才不會跑掉
+    const find = k => k ? vs.findIndex(v => k32(v.id) === k) : -1; let i = it.dv != null ? find(had[it.dv]) : -1; if (i < 0 && it.dv != null && !had.length && vs[it.dv]) i = it.dv; if (i < 0) i = find(new URL(it.url).searchParams.get('v')); if (i < 0) i = 0;
+    const v = vs[i], sid = v?.data_source_id || B.d.data_sources?.[0]?.id; if (!sid) throw { code: 'notion_404' }; const [s, r] = await Promise.all([source(sid, force), rowsOf(sid, v)]), n = (id, name) => s.ids.get(dec(id || '')) || (name && nm(name));
+    return { patch: { kind: 'ndb', name: rt(B.d.title) || it.name, ic: emoji(B.d.icon), ...(i !== (it.dv || 0) ? { dv: i } : 0) }, data: { schema: s.schema, views: vs.map(v => { const c = v.configuration || {}, by = n(c.date_property_id, c.date_property_name), g = n(c.group_by?.property_id, c.group_by?.property_name); return { u: 'view://' + v.id, name: v.name, type: v.type, dp: (c.properties || []).filter(p => p.visible !== false).map(p => n(p.property_id, p.property_name)).filter(Boolean), ...(by && { by }), ...(g && { gb: { property: g } }) }; }), rows: r.results.filter(p => p.object === 'page').map(rowOf), more: !!r.has_more, ds: sid } };
+  }
+  async function load(it, force) {
+    const id = it.ref; if (!/^[0-9a-f]{32}$/i.test(id || '')) throw { code: 'tool_error', message: '這個網址裡看不出是哪一頁' }; const F = it.kind === 'ndb' || (it.kind === 'notion' && /[?&]v=/.test(it.url)) ? [db, page] : [page, db];
+    try { return await F[0](it, id, force); } catch (e) { if (!['notion_404', 'tool_error'].includes(e?.code)) throw e; try { return await F[1](it, id, force); } catch (f) { throw /^relay_/.test(f?.code) ? f : e.code === 'notion_404' ? e : f; } }
+  }
+  const lanes = [0, 0, 0].map(() => Promise.resolve()); let ln = 0;
+  const cover = u => { const i = ln++ % 3, p = lanes[i].then(() => post({ op: 'cover', url: u })); lanes[i] = p.catch(() => { }); return p; }; // 一次最多抓三個
+  const body = async u => clean((await call(`pages/${k32(u).match(/[0-9a-f]{32}(?![0-9a-f])/)?.[0]}/markdown`, { markdown_version: 'v2' })).markdown);
+
+  // ── 內容有變才存進卡片，其他裝置和沒網路時也看得到 ──
+  function fit(d) { for (let i = 0; i < 12 && JSON.stringify(d).length > 240000; i++) d = d.rows ? { ...d, rows: d.rows.slice(0, Math.ceil(d.rows.length * .7)), more: true } : { ...d, md: d.md.slice(0, Math.ceil(d.md.length * .7)) }; return d; }
+  function keep(id, d, n = 0) { const it = get(id); if (!it) return; if (!Sync.live) return void (n < 20 && setTimeout(() => keep(id, d, n + 1), 3000)); /* 還沒跟雲端對過之前不寫，免得蓋掉別台剛搬動的位置 */ const s = fit(d); if (JSON.stringify(it.snap?.d) !== JSON.stringify(s)) quiet(id, { snap: { at: Date.now(), d: s } }); }
+  /** 整個轉接站的問題只說一次，不要每張卡片都寫 */
+  function failed(e) { if (!/^(relay_|signin$)/.test(e?.code || '')) return false; if (e.code !== told && !['relay_offline', 'relay_slow'].includes(e.code)) { told = e.code; if (!$('#rw')) toast(why(e, 'Notion'), ['打開設定', open], 12000); } return true; }
+
+  // ── 設定步驟 ──
+  const lk = (t, u, c = '') => el('a', { class: 'btn ' + c, href: u, target: '_blank', rel: 'noopener' }, icon('external-link'), t), B = t => el('b', {}, t);
+  async function open() {
+    const code = fetch('relay.txt?v=' + WEB.version).then(r => { if (!r.ok) throw 0; return r.text(); }); code.catch(() => { }); const ticks = new Set(LS.get('rw', [])), st = { relay: null, key: null }, out = el('div', { id: 'rw' });
+    const tick = (id, ...x) => { const i = el('input', { type: 'checkbox', ...(ticks.has(id) ? { checked: true } : 0), onchange: () => { i.checked ? ticks.add(id) : ticks.delete(id); LS.set('rw', [...ticks]); } }); return el('label', { class: 'tg' }, i, el('span', {}, x)); };
+    const uf = el('input', { class: 'fi', id: 'rwu', type: 'url', placeholder: 'https://script.google.com/macros/s/…/exec', autocomplete: 'off', value: url() || '' }), kf = el('input', { class: 'fi', id: 'rwk', type: 'password', placeholder: 'ntn_…', autocomplete: 'off' }), m1 = el('p', { class: 'hint', role: 'status' }), m2 = el('p', { class: 'hint', role: 'status' }), res = el('div', { role: 'status' });
+    const step = (n, t, ...b) => el('details', { class: 'stg', id: 'rw' + n }, el('summary', {}, el('i', { class: 'num' }, n), B(t), el('span', {})), el('div', { class: 'in' }, b)), say = (m, t, ok) => { m.className = 'hint ' + (ok ? 'yes' : 'no'); m.textContent = t; }, busy = async (b, f) => { b.disabled = true; try { await f(); } finally { b.disabled = false; } };
+    const S1 = step(1, '建立轉接站（Google）', el('div', { class: 'row' }, btn('複製程式', 'copy', async () => { try { await navigator.clipboard.writeText(await code); toast('程式複製好了，去 Apps Script 貼上。'); } catch { toast('沒有複製成功，請按「看程式」自己全選複製。'); } }, 'pri'), lk('打開 Apps Script', 'https://script.google.com/home/projects/create'), lk('看程式', 'relay.txt')),
+      tick('a', '在電腦上做比較順。中間的編輯區會有一小段原本的字，', B('全部刪掉'), '，貼上剛才複製的程式。'), tick('b', '按編輯區上面的磁碟片圖示 ', B('Save project to Drive（儲存專案）'), '。'), tick('c', '右上角藍色 ', B('Deploy（部署）'), ' → ', B('New deployment（新增部署作業）'), '。'), tick('d', '左上角齒輪 ', B('Select type（選取類型）'), ' → ', B('Web app（網頁應用程式）'), '。'),
+      tick('e', B('Execute as（執行身分）'), ' 選 ', B('Me（我）'), '；', B('Who has access（誰可以存取）'), ' 選 ', B('Anyone（所有人）'), '。'), tick('f', '右下角 ', B('Deploy（部署）'), ' → ', B('Authorize access（授予存取權）'), ' → 選你登入白板的同一個 Google 帳號。'), tick('g', '看到 ', B("Google hasn't verified this app（Google 尚未驗證這個應用程式）"), '：因為是你自己剛做的程式。按左下 ', B('Advanced（進階）'), ' → ', B('Go to …（前往…）'), ' → ', B('Allow（允許）'), '；有勾選框就全部勾。'), tick('h', '複製 ', B('Web app（網頁應用程式）'), ' 底下、結尾是 /exec 的網址，貼到這裡：'),
+      el('label', { class: 'lb', for: 'rwu' }, '轉接站網址'), uf, el('div', { class: 'row', style: 'margin-top:10px' }, btn('連接', 'link', e => busy(e.currentTarget, connect), 'pri')), m1);
+    const S2 = step(2, '給它 Notion 金鑰', el('p', {}, '金鑰就像鑰匙，讓轉接站能看你的 Notion。它會直接送進你自己的轉接站，白板不會留。'), tick('k', '打開 Notion → 左上角工作區名稱 → ', B('Settings（設定）'), ' → ', B('Connections（連接）'), ' → ', B('Go to developer portal（前往開發者入口）'), '。'), tick('l', '左邊 ', B('Personal access tokens（個人存取金鑰）'), ' → ', B('New token（新增金鑰）'), '。'), tick('m', B('Name（名稱）'), ' 填「KM 白板」；', B('Capabilities（功能）'), ' 只勾 ', B('Notion API'), '；', B('Expiration（到期）'), ' 選 ', B('1 year（1 年）'), '。'), tick('n', '按 ', B('Create token（建立金鑰）'), '，複製那串 ntn_ 開頭的字，貼到這裡。它只會出現這一次。'),
+      el('label', { class: 'lb', for: 'rwk' }, 'Notion 金鑰'), kf, el('div', { class: 'row', style: 'margin-top:10px' }, btn('存進轉接站', 'lock', e => busy(e.currentTarget, putKey), 'pri'), lk('Notion 官方說明', 'https://developers.notion.com/guides/get-started/personal-access-tokens')), m2);
+    const S3 = step(3, '測試', el('p', {}, '把這塊白板上的每張 Notion 卡片都實際抓一次，看不到的會寫出原因。'), el('div', { class: 'row' }, btn('開始測試', 'refresh-cw', e => busy(e.currentTarget, test), 'pri')), res);
+    const show = () => { [[S1, st.relay], [S2, st.key], [S3, st.done]].forEach(([e, v]) => { e.classList.toggle('done', !!v); $('summary>span', e).textContent = v ? '完成' : ''; }); const next = !st.relay ? S1 : !st.key ? S2 : S3; for (const s of [S1, S2, S3]) s.open = s === next; };
+    async function connect() { const u = uf.value.trim().replace(/[?#].*$/, ''); if (!RE.test(u)) return say(m1, /\/dev$/.test(u) ? '這是測試用的網址。請複製結尾是 /exec 的那一個。' : '這不是轉接站的網址。它的開頭是 https://script.google.com/macros/s/，結尾是 /exec。'); say(m1, '連接中…', 1); try { const h = await post({ op: 'hello' }, u); save(u); st.relay = true; st.key = h.key; say(m1, '已經連上你的轉接站。', 1); show(); } catch (e) { say(m1, why(e, 'Notion')); } }
+    async function putKey() { const k = kf.value.trim(); if (!on()) return say(m2, '請先完成第 1 步。'); if (!/^(ntn_|secret_)[\w-]{20,}$/.test(k)) return say(m2, why({ code: 'relay_badkey' })); say(m2, '正在請 Notion 確認…', 1); try { const h = await post({ op: 'key', key: k }); kf.value = ''; st.key = true; say(m2, '金鑰存好了' + (h.space ? `（工作區：${h.space}）` : '') + '。', 1); show(); test(); } catch (e) { say(m2, why(e, 'Notion')); } }
+    async function test() {
+      const L = [...S.items.values()].filter(i => i.t === 'card' && NOTION.has(i.kind)); if (!L.length) return res.replaceChildren(el('p', { class: 'hint yes' }, '轉接站已經可以用。這塊白板還沒有 Notion 卡片，貼上 Notion 網址就會自動顯示內容。')), st.done = true, show();
+      const li = new Map(L.map(i => [i.id, el('li', {}, '… ', i.name)])), sum = el('p', { class: 'hint' }, `正在讀 ${L.length} 張卡片…`); res.replaceChildren(sum, el('ul', { class: 'rwl' }, [...li.values()])); let good = 0, stop = null;
+      await Promise.all(L.map(async i => { try { await load(i, true); good++; li.get(i.id).replaceChildren(icon('check'), el('span', {}, i.name)); li.get(i.id).className = 'yes'; } catch (e) { if (/^relay_/.test(e?.code)) stop = e; li.get(i.id).replaceChildren(icon('x'), el('span', {}, B(i.name), el('br'), why(e, 'Notion'))); li.get(i.id).className = 'no'; } }));
+      if (stop) return res.replaceChildren(el('p', { class: 'hint no' }, why(stop, 'Notion'))); sum.className = 'hint ' + (good === L.length ? 'yes' : 'no'); sum.textContent = good === L.length ? `${good} 張 Notion 卡片都讀得到，之後會自動更新。` : `讀得到 ${good} 張，${L.length - good} 張看不到（保留上次的內容）。`; st.done = good > 0; $('summary>span', S3).textContent = `${good}／${L.length}`; S3.classList.toggle('done', good === L.length); wake(true);
+    }
+    out.append(el('div', { class: 'flow' }, el('span', {}, icon('map'), '白板'), icon('chevron-right'), el('span', {}, icon('lock'), '你的轉接站'), icon('chevron-right'), el('span', {}, el('b', { class: 'n' }, 'N'), 'Notion')), el('p', { class: 'hint' }, '免費，設定一次就好。轉接站在你自己的 Google 帳號裡，只能讀 Notion，不會改到內容。勾選的進度會記在這台裝置。'), S1, S2, S3);
+    dialog({ title: 'Notion 自動更新', wide: true, body: out, foot: [btn('重新勾選', 'refresh-cw', () => { ticks.clear(); LS.set('rw', []); out.querySelectorAll('input[type=checkbox]').forEach(i => i.checked = false); }), on() && btn('關掉自動更新', 'x', async () => { if (await confirmDlg('關掉 Notion 自動更新？', '卡片會停在現在的內容，轉接站裡的 Notion 金鑰也會刪掉。之後要再開，得重新給一次金鑰。', '關掉')) { await post({ op: 'forget' }).catch(() => { }); save(''); toast('已經關掉。Notion 那邊的金鑰也可以到 Personal access tokens（個人存取金鑰）撤銷。', null, 9000); document.querySelector('#rw')?.closest('.dlg')?.querySelector('[aria-label="關閉"]')?.click(); } }, 'dan')] });
+    show(); if (on()) try { const h = await post({ op: 'hello' }); st.relay = true; st.key = h.key; if (h.s === 401) say(m2, why({ code: 'relay_expired' })); show(); } catch (e) { say(m1, why(e, 'Notion')); }
+  }
+  return { url, on, wake, load, body, cover, keep, failed, open, get lastOk() { return lastOk; } };
+})();
 setTool('select'); boot();
 }

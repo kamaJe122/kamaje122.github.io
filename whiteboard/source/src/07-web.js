@@ -45,7 +45,20 @@ async function adoptFrom(src) {
   for (const [k, b] of bs) { if (k !== 'main' && mine.has(k)) continue; const { tmp, ...r } = b; r.id = mb(k); r.parent = mb(r.parent); await IDB.set('boards', r.id, r); wd.push([boardKey(r.id), 1]); }
   await IDB.many('items', wi); await IDB.many('dirty', wd); if (!skip.size) await G.clear(); const l = (() => { try { return localStorage.getItem(`lywb.${src}.last`); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); if (its.length) setTimeout(() => toast(isOld ? `已把原本的 ${its.length} 個物件搬過來。` : `已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
 }
+/** 一般網頁、公開的 Canva：請轉接站抓網頁自己準備的封面圖和標題。每張卡片只自動抓一次 */
+const covering = new Set();
+async function webCover(id) {
+  const it = get(id); if (!it || it.thumb || it.cov || it.cq || it.shot || covering.has(id) || !['web', 'canva'].includes(it.kind) || !WEB.relay.on() || !/^https:\/\//.test(it.url || '')) return; if (it.kind === 'canva' && !WEB.frameUrl(it)) return; covering.add(id);
+  try { const c = (await WEB.relay.cover(it.url)).cover; if (!get(id)) return; const img = c?.img && /^data:image\/[\w+.-]+;base64,/.test(c.img) ? await saveBlob((await shrink(new Blob([b64bytes(c.img.split(',')[1])], { type: c.img.slice(5, c.img.indexOf(';')) }), 900)).blob) : null, now = get(id); if (!now) return; quiet(id, { cq: 1, ...(img && !now.thumb && { thumb: img }), ...(c?.title && !now.nm && now.kind === 'web' && { name: c.title.slice(0, 80) }), ...(c?.text && !img && !now.ds && now.kind === 'web' && { ds: c.text.slice(0, 240) }) }); Preview.redraw(id); }
+  catch (e) { WEB.relay.failed(e); } finally { covering.delete(id); }
+}
+/** 有好幾張卡片沒有預覽時，把「匯入預覽包」直接放在畫面上 */
+function webMiss() {
+  const L = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && ['canva', 'claude', 'notion', 'ndb', 'npg', 'gfolder'].includes(i.kind) && !Preview.data(i.id) && !(NOTION.has(i.kind) && WEB.relay.on())), k = S.bid + ':' + L.length, m = $('#miss'), show = L.length > 2 && S.loaded && !S.present && LS.get('missNo') !== k; if (!show) return m?.remove(); if (m?.dataset.k === k) return;
+  const n = el('div', { id: 'miss', class: 'pn', 'data-k': k }, icon('image'), el('span', {}, `${L.length} 張卡片沒有預覽`), btn('匯入預覽包', 'upload', importJson, 'pri sm'), el('button', { class: 'ib', 'aria-label': '先不要', onclick: () => { LS.set('missNo', k); n.remove(); } }, icon('x'))); m ? m.replaceWith(n) : document.body.append(n);
+}
 function webReady() {
+  setInterval(() => document.hidden || webMiss(), 3000);
   WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40)), 600);
   setTimeout(() => webUpdate(false), 4000); setInterval(() => webUpdate(false), 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) webUpdate(false); });
 }
@@ -64,7 +77,9 @@ const imgOk = u => new Promise(r => { const i = new Image(), T = setTimeout(() =
 async function webThumb(it) { const u = it.shot && it.kind === 'web' ? WEB.shotUrl(it.url) : WEB.thumbUrl(it); return u && await imgOk(u) ? u : null; }
 function webPlain(it, plain, face) {
   if (it.kind === 'web') return face(it); if (WEB.frameUrl(it)) return plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live');
-  const n = { claude: 'Claude 作品', notion: 'Notion', npg: 'Notion', ndb: 'Notion', canva: '私人的 Canva 設計' }[it.kind]; return plain(it, el('p', {}, n ? n + '要登入才看得到，這裡還沒有預覽' : '這種連結沒有預覽'), btn('放封面圖', 'image', () => { }, 'sm'), 'cover');
+  const n = { claude: 'Claude 作品', notion: 'Notion', npg: 'Notion', ndb: 'Notion', canva: '私人的 Canva 設計' }[it.kind]; if (NOTION.has(it.kind) && !WEB.relay.on()) return plain(it, el('p', {}, '還沒有內容'), btn('開啟自動更新', 'refresh-cw', () => { }, 'sm pri'), 'rset');
+  if (NOTION.has(it.kind)) { const L = Preview.live.get(it.id); if (L?.load) return plain(it, el('p', {}, '正在讀 Notion…')); if (L?.err) return plain(it, null); }
+  return plain(it, el('p', {}, n ? '還沒有預覽圖' : '這種連結沒有預覽'), btn('放封面圖', 'image', () => { }, 'sm'), 'cover');
 }
 function webFrame(it) { const u = WEB.frameUrl(it); return u ? el('iframe', { class: 'fr', src: u, title: it.name || '預覽', loading: 'lazy', allow: 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-storage-access-by-user-activation' }) : null; }
 /** 網頁截圖：網址會傳給 WordPress 的 mShots 服務，所以第一次先問 */
@@ -82,7 +97,8 @@ function webSettings(open) {
   const D = dialog({ title: '設定', body: [
     sec('acct', 'users', '帳號', u ? st : '還沒登入', u ? [el('p', {}, '目前登入：', el('b', {}, u.email || u.displayName || 'Google 帳號')), el('p', { class: 'hint' }, '用同一個 Google 帳號在別的裝置登入，就會看到同一份白板。'), row(btn(WEB.hasDrive() ? '雲端硬碟已連線' : '連接雲端硬碟', 'folder', async e => { if (await webDrive()) toast('雲端硬碟已連線'); }), btn('登出', 'lock-open', async () => { if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端。登出後要再登入同一個帳號才會補傳。`, '還是登出')) return; if (!Sync.dirty.size && !(await IDB.range('blobs', 'up:')).length) await IDB.clear().catch(() => { }); WEB.signOut(); } /* 都存到雲端了，就不在這台裝置留資料 */))] : [el('p', {}, '登入後，白板會存在你的帳號裡，換手機、換電腦都在。'), row(btn('用 Google 登入', 'users', webSignIn, 'pri'))]),
     sec('gen', 'grid-3x3', '一般', '底紋、對齊、滾輪', tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
-    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
+    sec('notion', 'database', 'Notion 自動更新', WEB.relay.on() ? '已開啟' : '還沒開', el('p', {}, WEB.relay.on() ? 'Notion 卡片打開時、切回來時、還有每 5 分鐘會自動更新；新貼上的網頁也會自己抓封面。' : '開啟之後，Notion 卡片會自己顯示最新的欄位和內容，新貼上的網頁也會自己抓封面。免費，設定一次就好。'), row(btn(WEB.relay.on() ? '檢查與設定' : '開始設定', 'refresh-cw', () => { D.close(); u ? WEB.relay.open() : webSignIn(); }, WEB.relay.on() ? '' : 'pri'))),
+    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, 'Notion 自動更新用的是你自己 Google 帳號裡的轉接站，金鑰只存在那裡，不會放進白板或備份檔。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
     sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
     sec('upd', 'refresh-cw', '更新', upd, el('p', {}, '開啟時會自動檢查新版本，更新不會動到你的白板。'), row(btn(newVer ? '立即更新' : '檢查更新', 'refresh-cw', () => newVer ? WEB.update() : webUpdate(true)))),
     sec('about', 'circle-question-mark', '關於', 'KM 領域白板', el('p', {}, `KM 領域白板 ${WEB.version}`), row(el('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, icon('external-link'), '在 GitHub 看程式'), btn('怎麼用', 'circle-question-mark', () => { D.close(); openHelp(); })))] });
