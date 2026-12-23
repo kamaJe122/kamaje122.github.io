@@ -6,15 +6,16 @@
 window.LYWEB = (() => {
   const VERSION = '__VERSION__', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
-  const CONFIG = { apiKey: 'AIzaSyDNXDYT1pYZ8ttNGDBjPlOq7lzx7re3Emo', authDomain: 'km-line-card.firebaseapp.com', projectId: 'km-line-card', appId: '1:964703977570:web:fd209c1984e296fabad13b' };
+  const CONFIG = __FIREBASE__;
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
   const app = FB.initializeApp(CONFIG, 'km-whiteboard'), auth = FB.getAuth(app), fs = FB.getFirestore(app); auth.languageCode = 'zh-TW';
   if (LOCAL && /[?&]emu/.test(location.search)) { FB.connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(fs, 'localhost', 8080); }
   // 這台裝置上次登入的是誰：不同帳號的暫存分開放
-  const ns = store(localStorage, 'lyweb.uid') || 'guest';
+  // 1.0 用的是另一個 Firebase 專案（帳號編號不同），old 是那時留在這台裝置的資料，登入後搬過來
+  const UK = CONFIG.projectId === 'km-line-card' ? 'lyweb.uid' : `lyweb.${CONFIG.projectId}.uid`, old = UK === 'lyweb.uid' ? null : store(localStorage, 'lyweb.uid'), ns = store(localStorage, UK) || 'guest';
   let user = null, tok = store(sessionStorage, 'lyweb.drive');
   let hold = false; // 登入視窗還沒收好之前先不要重新整理
-  function settle() { const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, 'lyweb.uid') || 'guest')) return; store(localStorage, 'lyweb.uid', user ? user.uid : null); location.reload(); }
+  function settle() { const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, UK) || 'guest')) return; store(localStorage, UK, user ? user.uid : null); location.reload(); }
   const ready = new Promise(res => { const T = setTimeout(() => res(null), 8000); let first = true; FB.onAuthStateChanged(auth, u => { clearTimeout(T); user = u; if (first) { first = false; res(u); } settle(); }); });
   const provider = () => { const p = new FB.GoogleAuthProvider(); p.addScope(SCOPE); if (user?.email) p.setCustomParameters({ login_hint: user.email }); return p; };
   const keepTok = r => { const a = FB.GoogleAuthProvider.credentialFromResult(r)?.accessToken; if (a) { tok = { a, u: r.user.uid, e: Date.now() + 55 * 6e4 }; store(sessionStorage, 'lyweb.drive', tok); } };
@@ -83,7 +84,7 @@ window.LYWEB = (() => {
   // Android「分享」到這個 App 的網址
   const q = new URLSearchParams(location.search), shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (shared) history.replaceState(null, '', location.pathname);
   return {
-    version: VERSION, ns, ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
+    version: VERSION, ns, old, oldDone: () => store(localStorage, 'lyweb.uid', null), hasBoard: async id => (await FB.getDoc(FB.doc(fs, root('boards/' + id)))).exists(), ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
     get canInstall() { return !!bip; }, async install() { const e = bip; if (!e) return; bip = null; e.prompt(); await e.userChoice; }, standalone: matchMedia('(display-mode:standalone)').matches,
     _test: LOCAL ? { auth, FB, fs, token: a => { tok = { a, u: user.uid, e: Date.now() + 36e5 }; } } : undefined,
   };

@@ -24,11 +24,14 @@
 `vendor/firebase.min.js` 的做法：`npm i firebase esbuild`，再執行
 `npx esbuild source/web/fb-entry.js --bundle --minify --format=iife --global-name=FB --target=es2020 --outfile=vendor/firebase.min.js`
 
-## 需要的設定（Firebase 專案 km-line-card）
+## 需要的設定（Firebase 專案 KM-whiteboard）
 
+網頁用哪一個專案，寫在 `source/web/firebase.json`（這些值本來就會公開，不是密碼）。
+
+- Authentication → Sign-in method 啟用 Google
 - Authentication → Settings → Authorized domains 要有 `kamaje122.github.io`
+- Firestore Database 的 Rules 貼上 `source/web/firestore.rules`，只允許本人讀寫
 - Google Cloud 要啟用 Google Drive API
-- Firestore 規則要有 `whiteboards/{uid}`，只允許本人讀寫（規則放在 KM-line-card 專案的 `firestore.rules`）
 
 ## 使用的開放原始碼
 

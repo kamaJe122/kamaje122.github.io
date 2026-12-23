@@ -5,8 +5,10 @@
 set -e
 cd "$(dirname "$0")"
 V=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' web/version.json)
-{ sed "s/__VERSION__/$V/" web/platform.js; echo '{'; cat src/0*.js; echo "setTool('select'); boot();"; echo '}'; } > ../app.js
-{ sed "/<\/head>/,\$d;s/__VERSION__/$V/g" web/head.html; echo '<style>'; cat src/style.css; echo '</style>'; cat src/body.html; echo "<script src=\"vendor/firebase.min.js?v=$V\"></script>"; echo "<script src=\"app.js?v=$V\"></script>"; echo '</body>'; echo '</html>'; } > ../index.html
+C=$(tr -d "\n" < web/firebase.json)
+A=$(sed -n 's/.*"authDomain": *"\([^"]*\)".*/\1/p' web/firebase.json)
+{ sed "s/__VERSION__/$V/;s#__FIREBASE__#$C#" web/platform.js; echo '{'; cat src/0*.js; echo "setTool('select'); boot();"; echo '}'; } > ../app.js
+{ sed "/<\/head>/,\$d;s/__VERSION__/$V/g;s/__AUTH__/$A/" web/head.html; echo '<style>'; cat src/style.css; echo '</style>'; cat src/body.html; echo "<script src=\"vendor/firebase.min.js?v=$V\"></script>"; echo "<script src=\"app.js?v=$V\"></script>"; echo '</body>'; echo '</html>'; } > ../index.html
 sed "s/__VERSION__/$V/g" web/sw.js > ../sw.js
 cp web/version.json web/manifest.webmanifest ..
 echo "KM 領域白板 $V"
