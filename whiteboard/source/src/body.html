@@ -1,0 +1,30 @@
+</head>
+<body>
+<div id="stage" tabindex="0" role="application" aria-label="白板畫布">
+  <canvas id="grid" class="full"></canvas>
+  <div id="world">
+    <div class="layer" id="L-sec"></div>
+    <svg id="edges" aria-hidden="true"></svg>
+    <div class="layer" id="L-lab"></div>
+    <div class="layer" id="L-it"></div>
+    <div class="layer" id="L-zl"></div>
+  </div>
+  <canvas id="draw" class="full"></canvas>
+  <div id="hello" hidden></div>
+  <div id="over"></div>
+</div>
+<div id="tl" class="pn" role="toolbar" aria-label="白板"></div>
+<div id="tr" class="pn" role="toolbar" aria-label="檢視與分享"></div>
+<div id="opts" class="pn" role="toolbar" aria-label="工具設定" hidden></div>
+<div id="tools" class="pn" role="toolbar" aria-label="工具"></div>
+<div id="sbar" class="pn" role="toolbar" aria-label="選取的物件" hidden></div>
+<div id="mini" class="pn"><canvas aria-label="小地圖"></canvas></div>
+<div id="zoom" class="pn" role="toolbar" aria-label="縮放"></div>
+<div id="tpill" class="pn" hidden></div>
+<div id="pres" class="pn" role="toolbar" aria-label="簡報" hidden></div>
+<aside id="side" hidden></aside>
+<div id="dropz" hidden>放開就加入白板，並上傳到你的 Google 雲端硬碟</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="pick" multiple hidden>
+<input type="file" id="pickimg" accept="image/*" hidden>
+<input type="file" id="pickjson" accept=".json,application/json" hidden>

@@ -1,0 +1,90 @@
+// ─────────────────────────────────────────────────────────────
+// 線上版轉接層：讓同一份白板程式在一般瀏覽器裡也能登入、同步、上傳
+//   Google 登入 ＋ Firestore（每個人只看得到自己的資料）
+//   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
+// ─────────────────────────────────────────────────────────────
+window.LYWEB = (() => {
+  const VERSION = '__VERSION__', LOCAL = location.hostname === 'localhost';
+  // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
+  const CONFIG = { apiKey: 'AIzaSyDNXDYT1pYZ8ttNGDBjPlOq7lzx7re3Emo', authDomain: 'km-line-card.firebaseapp.com', projectId: 'km-line-card', appId: '1:964703977570:web:fd209c1984e296fabad13b' };
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
+  const app = FB.initializeApp(CONFIG, 'km-whiteboard'), auth = FB.getAuth(app), fs = FB.getFirestore(app); auth.languageCode = 'zh-TW';
+  if (LOCAL && /[?&]emu/.test(location.search)) { FB.connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(fs, 'localhost', 8080); }
+  // 這台裝置上次登入的是誰：不同帳號的暫存分開放
+  const ns = store(localStorage, 'lyweb.uid') || 'guest';
+  let user = null, tok = store(sessionStorage, 'lyweb.drive');
+  let hold = false; // 登入視窗還沒收好之前先不要重新整理
+  function settle() { const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, 'lyweb.uid') || 'guest')) return; store(localStorage, 'lyweb.uid', user ? user.uid : null); location.reload(); }
+  const ready = new Promise(res => { const T = setTimeout(() => res(null), 8000); let first = true; FB.onAuthStateChanged(auth, u => { clearTimeout(T); user = u; if (first) { first = false; res(u); } settle(); }); });
+  const provider = () => { const p = new FB.GoogleAuthProvider(); p.addScope(SCOPE); if (user?.email) p.setCustomParameters({ login_hint: user.email }); return p; };
+  const keepTok = r => { const a = FB.GoogleAuthProvider.credentialFromResult(r)?.accessToken; if (a) { tok = { a, u: r.user.uid, e: Date.now() + 55 * 6e4 }; store(sessionStorage, 'lyweb.drive', tok); } };
+  const okTok = () => tok && tok.u === user?.uid && tok.e > Date.now() ? tok.a : null;
+  async function signIn() { hold = true; try { const r = await FB.signInWithPopup(auth, provider()); user = r.user; keepTok(r); } finally { hold = false; settle(); } }
+  async function linkDrive() { if (!user) return signIn(); keepTok(await FB.reauthenticateWithPopup(user, provider())); }
+  async function signOut() { store(sessionStorage, 'lyweb.drive', null); tok = null; await FB.signOut(auth); }
+
+  // ── Firestore：路徑一律加上 whiteboards/{uid}/。內容存成一個 JSON 字串（Firestore 不收巢狀陣列，筆畫與表格會用到） ──
+  const root = p => `whiteboards/${user.uid}/${p}`, un = d => { try { return JSON.parse(d.j); } catch { return {}; } };
+  const db = {
+    doc: p => { const r = FB.doc(fs, root(p)); return { set: o => FB.setDoc(r, { u: o.u || Date.now(), j: JSON.stringify(o) }), delete: () => FB.deleteDoc(r), onSnapshot: (f, e) => FB.onSnapshot(r, s => f({ exists: s.exists(), data: () => s.exists() ? un(s.data()) : undefined }), e || (() => { })) }; },
+    collection: p => ({ onSnapshot: (f, e) => FB.onSnapshot(FB.collection(fs, root(p)), s => f({ docs: s.docs.map(d => ({ id: d.id, data: () => un(d.data()) })), metadata: { fromCache: s.metadata.fromCache } }), e || (() => { })) }),
+  };
+  // ── 圖片：存成 Firestore 文件（上限約 1 MB，太大就先縮） ──
+  async function fit(b) {
+    for (let max = 1600, q = .82; b.size > 960000 && max > 300; max *= .75, q -= .06) { const m = await createImageBitmap(b), k = Math.min(1, max / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = m.width * k; c.height = m.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height); b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); }
+    return b;
+  }
+  const rid = () => [...crypto.getRandomValues(new Uint8Array(15))].map(x => 'abcdefghijklmnopqrstuvwxyz234567'[x & 31]).join('');
+  const assets = { async upload(b) { b = await fit(b); const id = 'fb:' + rid(); await IDBput(id, b); const w = FB.setDoc(FB.doc(fs, root('blobs/' + id.slice(3))), { t: b.type || 'image/jpeg', b: FB.Bytes.fromUint8Array(new Uint8Array(await b.arrayBuffer())) }); w.catch(() => { }); return { id }; } };
+  let IDBput = async () => { };
+  async function fetchBlob(ref) { if (!user) return null; try { const s = await FB.getDoc(FB.doc(fs, root('blobs/' + ref.slice(3)))); if (!s.exists()) return null; const d = s.data(); return new Blob([d.b.toUint8Array()], { type: /^image\/[\w.+-]+$/.test(d.t) ? d.t : 'image/jpeg' }); } catch { return null; } }
+
+  // ── 雲端硬碟 ──
+  const DRV = LOCAL && window.__drive || 'https://www.googleapis.com';
+  async function drive(path, opt = {}) {
+    const a = okTok(); if (!a) throw { code: user ? 'drive_auth' : 'signin' };
+    const r = await fetch(DRV + path, { ...opt, headers: { Authorization: 'Bearer ' + a, ...opt.headers } });
+    if (r.status === 401) { tok = null; store(sessionStorage, 'lyweb.drive', null); throw { code: 'drive_auth' }; }
+    if (!r.ok) { const j = await r.json().catch(() => ({})), m = j.error?.message || '', why = j.error?.errors?.[0]?.reason || ''; throw { code: /accessNotConfigured|SERVICE_DISABLED/.test(why + m) || /has not been used|is disabled/.test(m) ? 'drive_off' : /insufficient/i.test(why + m) ? 'drive_auth' : r.status === 429 || /rateLimit/i.test(why) ? 'rate_limited' : 'tool_error', message: `${r.status} ${m}` }; }
+    return r;
+  }
+  const FL = 'id,name,mimeType,size,modifiedTime,webViewLink', shape = f => ({ payload: { id: f.id, title: f.name, mimeType: f.mimeType, fileSize: f.size, modifiedTime: f.modifiedTime, viewUrl: f.webViewLink } });
+  const mcp = {
+    listTools: async () => ({ fileArgs: true }),
+    async callTool(server, name, i) {
+      if (server !== 'Google Drive' || name !== 'create_file') throw { code: 'web_off' };
+      const meta = { name: i.title, mimeType: i.contentMimeType, ...(i.parentId ? { parents: [i.parentId] } : 0) }, H = { 'Content-Type': 'application/json; charset=UTF-8' };
+      if (!i.base64Content) return shape(await (await drive('/drive/v3/files?fields=' + FL, { method: 'POST', headers: H, body: JSON.stringify(meta) })).json());
+      const f = i.base64Content.$file.data, s = await drive('/upload/drive/v3/files?uploadType=resumable&fields=' + FL, { method: 'POST', headers: { ...H, 'X-Upload-Content-Type': i.contentMimeType }, body: JSON.stringify(meta) }), to = s.headers.get('Location'); if (!to) throw { code: 'tool_error', message: '沒有拿到上傳位置' };
+      const r = await fetch(to, { method: 'PUT', body: f }); if (!r.ok) throw { code: 'tool_error', message: '上傳中斷 ' + r.status }; return shape(await r.json());
+    },
+  };
+  window.claude = { use: async n => { if (n === 'mcp') { await ready; return mcp; } if (n === 'db' || n === 'assets') { await ready; return user ? { db, assets }[n] : null; } return null; } };
+
+  // ── 可以直接嵌進白板的網址 ──
+  function frameUrl(it) {
+    const u = it.url || '', r = encodeURIComponent(it.ref || ''), h = (() => { try { return new URL(u).hostname; } catch { return ''; } })();
+    switch (it.kind) {
+      case 'gdoc': return r && `https://docs.google.com/document/d/${r}/preview`; case 'gsheet': return r && `https://docs.google.com/spreadsheets/d/${r}/preview`; case 'gslide': return r && `https://docs.google.com/presentation/d/${r}/preview`; case 'gdraw': return r && `https://docs.google.com/drawings/d/${r}/preview`;
+      case 'gform': return u.replace(/\/(edit|viewform|preview).*$/, '') + '/viewform?embedded=true'; case 'gfile': return r && `https://drive.google.com/file/d/${r}/preview`; case 'gfolder': return r && `https://drive.google.com/embeddedfolderview?id=${r}#grid`;
+      case 'canva': { const m = u.match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]{8,}))?/); return m && `https://www.canva.com/design/${m[1]}/${m[2] ? m[2] + '/' : ''}view?embed`; }
+      case 'yt': return r && `https://www.youtube-nocookie.com/embed/${r}`; case 'notion': case 'npg': case 'ndb': return /\.notion\.site$/.test(h) && it.ref ? `https://${h}/ebd/${r}` : null;
+    } return null;
+  }
+  /** 有些網站允許直接拿縮圖（雲端硬碟要這個瀏覽器有登入 Google） */
+  const thumbUrl = it => it.kind === 'yt' && it.ref ? `https://i.ytimg.com/vi/${encodeURIComponent(it.ref)}/hqdefault.jpg` : ['gdoc', 'gsheet', 'gslide', 'gdraw', 'gfile'].includes(it.kind) && it.ref ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(it.ref)}&sz=w640` : null;
+  const shotUrl = u => `https://s.wordpress.com/mshots/v1/${encodeURIComponent(u)}?w=640&h=400`;
+
+  // ── 安裝、更新 ──
+  let bip = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); bip = e; }); addEventListener('appinstalled', () => { bip = null; });
+  async function latest() { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; return r.json(); }
+  async function update() { try { const g = await navigator.serviceWorker?.getRegistration(); await g?.update(); for (const k of await caches.keys()) if (k.startsWith('km-whiteboard-')) await caches.delete(k); } catch { } location.reload(); }
+  if ('serviceWorker' in navigator && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => { });
+  // Android「分享」到這個 App 的網址
+  const q = new URLSearchParams(location.search), shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (shared) history.replaceState(null, '', location.pathname);
+  return {
+    version: VERSION, ns, ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
+    get canInstall() { return !!bip; }, async install() { const e = bip; if (!e) return; bip = null; e.prompt(); await e.userChoice; }, standalone: matchMedia('(display-mode:standalone)').matches,
+    _test: LOCAL ? { auth, FB, fs, token: a => { tok = { a, u: user.uid, e: Date.now() + 36e5 }; } } : undefined,
+  };
+})();

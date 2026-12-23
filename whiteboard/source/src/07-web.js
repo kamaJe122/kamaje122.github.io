@@ -1,0 +1,76 @@
+// ───────── 線上版專用：登入、同步、設定、更新、嵌入預覽 ─────────
+WEB.putBlob = (k, b) => IDB.set('blobs', k, b);
+const REPO = 'https://github.com/kamaJe122/kamaje122.github.io/tree/main/whiteboard';
+const WEBWHY = {
+  off: '先登入 Google，才能存到你的雲端硬碟。', signin: '先登入 Google，才能存到你的雲端硬碟。', drive_auth: '雲端硬碟的連線過期了，按一下重新連線。',
+  drive_off: '這個 App 的雲端硬碟功能還沒開通（Google Cloud 要啟用 Drive API）。', web_off: '這個功能要在 Claude 版的白板使用。',
+};
+const AUTHWHY = {
+  'auth/unauthorized-domain': '登入還沒開通：要先把這個網址加進 Firebase 的授權網域。', 'auth/popup-blocked': '瀏覽器擋住了登入視窗，請允許彈出視窗後再按一次。', 'auth/network-request-failed': '連不上 Google，請檢查網路後再試。',
+  'auth/operation-not-allowed': 'Firebase 還沒開啟 Google 登入。', 'auth/user-mismatch': '請選目前登入的同一個 Google 帳號。', 'auth/web-storage-unsupported': '這個瀏覽器不允許儲存登入狀態，請關掉無痕模式或換 Chrome。',
+};
+async function webTry(fn) { try { await fn(); return true; } catch (e) { if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e?.code)) toast(AUTHWHY[e?.code] || `登入沒有成功（${e?.code || e?.message || '不明原因'}）。`, null, 9000); return false; } }
+const webSignIn = () => webTry(WEB.signIn);
+const webFix = e => ({ off: '登入 Google', signin: '登入 Google', drive_auth: '重新連線' })[e?.code] || '再試一次';
+/** 上傳前確認雲端硬碟連線還有效；沒有就開 Google 視窗（一定是從按鈕點進來的） */
+async function webDrive() { return WEB.hasDrive() || (await webTry(WEB.linkDrive) && WEB.hasDrive()); }
+let toldErr = 0;
+function webSyncErr(e) { if (e?.code !== 'permission-denied' || toldErr++) return; S.loaded = true; hello(); toast('雲端同步還沒開通：Firestore 規則還沒加上白板。內容先存在這台裝置，開通後會自動補傳。', null, 12000); }
+function webSyncPill(s, m) {
+  const out = !WEB.user; document.body.classList.toggle('guest', out); s.replaceChildren(out ? el('button', { class: 'btn sm pri', onclick: webSignIn }, icon('users'), '登入') : el('button', { class: 'ib', style: 'width:auto;padding:0 10px;display:flex;gap:6px;align-items:center', title: m[1] + '，點這裡看帳號與設定', onclick: () => webSettings() }, icon(m[0]), el('span', { class: 'dsk' }, m[1]), el('span', { class: 'sr mob' }, m[1])));
+}
+
+/** 登入前畫的東西，第一次登入時搬進帳號裡 */
+async function webAdopt() {
+  if (WEB.ns === 'guest') return; const G = mkIDB('km-whiteboard-guest'), bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  const mine = new Set((await IDB.range('boards', '')).map(([k]) => k)), ref = {}, A = await cap('assets'), blobs = new Map(await G.range('blobs', ''));
+  for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!k.startsWith('lb:')) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
+  const nid = uid(), mb = b => b === 'main' ? nid : b, mk = k => k.replace(/^boards\/main\//, `boards/${nid}/`); // 訪客的預設白板換成新編號，才不會跟帳號裡的白板疊在一起
+  const wi = [], wd = []; for (const [k, v] of its) { const o = { ...v }; for (const f of ['img', 'thumb']) if (ref[o[f]]) o[f] = ref[o[f]]; if (o.t === 'board') o.ref = mb(o.ref); wi.push([mk(k), o]); wd.push([mk(k), 1]); }
+  for (const [k, b] of bs) { if (k !== 'main' && mine.has(k)) continue; const { tmp, ...r } = b; r.id = mb(k); r.parent = mb(r.parent); await IDB.set('boards', r.id, r); wd.push([boardKey(r.id), 1]); }
+  await IDB.many('items', wi); await IDB.many('dirty', wd); await G.clear(); const l = (() => { try { return localStorage.getItem('lywb.guest.last'); } catch { return null; } })(); if (l) LS.set('last', mb(JSON.parse(l))); setTimeout(() => toast(`已把登入前的 ${its.length} 個物件放進你的帳號。`), 1200);
+}
+function webReady() {
+  WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40)), 600);
+  setTimeout(() => webUpdate(false), 4000); setInterval(() => webUpdate(false), 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) webUpdate(false); });
+}
+function webHello(h, b) {
+  const draw = () => h.replaceChildren(el('h1', {}, '把散在各處的東西，放到同一張地圖上'), el('p', {}, WEB.user ? '貼上網址、把檔案拖進來，或從下面開始。' : '可以直接開始用；登入 Google 之後，換手機、換電腦都會看到同一塊白板。'), el('div', { class: 'row' }, !WEB.user && b('users', '用 Google 登入', 'blue', webSignIn), b('link', '貼上網址變成卡片', 'purple', () => linkDlg()), WEB.user && b('upload', '上傳檔案到雲端硬碟', 'green', () => pickFiles()), b('map', '圈出一塊領域', 'orange', () => setTool('section')), b('files', '匯入備份檔', 'teal', importJson)));
+  draw(); WEB.ready.then(draw); h.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.stopPropagation(); });
+}
+function webMenu(at) {
+  menu([!WEB.user && { i: 'users', t: '用 Google 登入', s: '換裝置也看得到同一塊白板', f: webSignIn }, WEB.canInstall && { i: 'monitor-down', t: '安裝成 App', s: '桌面會多一個圖示', f: () => WEB.install() }, { i: 'monitor-down', t: '電腦和手機怎麼打開', f: openInstall }, '-', { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'timer', t: '計時器', f: timerDlg }, '-',
+    { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: webExport }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'list-checks', t: '設定', s: '帳號、隱私、資料、更新', f: () => webSettings() }, { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }], at);
+}
+const webExport = () => menu([{ i: 'image', t: '整塊白板存成 PNG', f: () => exportImg('png') }, { i: 'file-text', t: '整塊白板存成 PDF', f: () => exportImg('pdf') }, { i: 'files', t: '備份這塊白板（JSON）', f: exportJson }], $('#tr'));
+
+// ── 預覽 ──
+const imgOk = u => new Promise(r => { const i = new Image(), T = setTimeout(() => r(false), 12000); i.referrerPolicy = 'no-referrer'; i.onload = () => { clearTimeout(T); r(i.naturalWidth > 8); }; i.onerror = () => { clearTimeout(T); r(false); }; i.src = u; });
+async function webThumb(it) { const u = it.shot && it.kind === 'web' ? WEB.shotUrl(it.url) : WEB.thumbUrl(it); return u && await imgOk(u) ? u : null; }
+function webPlain(it, plain, face) {
+  if (it.kind === 'web') return face(it); const f = WEB.frameUrl(it), t = { claude: 'Claude 作品要用新分頁打開', notion: 'Notion 頁面要用新分頁打開', npg: 'Notion 頁面要用新分頁打開', ndb: 'Notion 資料庫要用新分頁打開' }[it.kind];
+  return f ? plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live') : plain(it, el('p', {}, t || '點右下角打開'));
+}
+function webFrame(it) { const u = WEB.frameUrl(it); return u ? el('iframe', { class: 'fr', src: u, title: it.name || '預覽', loading: 'lazy', allow: 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-storage-access-by-user-activation' }) : null; }
+/** 網頁截圖：網址會傳給 WordPress 的 mShots 服務，所以第一次先問 */
+async function webShot(id) {
+  if (!LS.get('shotOk')) { if (!await confirmDlg('抓這個網頁的畫面？', '會把這個網址傳給 WordPress 的免費截圖服務（mShots），由它拍下網頁畫面。需要登入才看得到的網頁拍不到。之後按這顆按鈕就不再問。', '抓畫面')) return; LS.set('shotOk', 1); }
+  quiet(id, { shot: 1 }); const u = WEB.shotUrl(get(id).url); toast('正在拍網頁畫面，第一次大約要等 10 秒…');
+  await imgOk(u); await new Promise(r => setTimeout(r, 9000)); const f = u + '&r=' + Math.floor(Date.now() / 1000); const ok = await imgOk(f); if (!get(id)) return; if (!ok) { quiet(id, { shot: undefined }); return toast('這個網頁拍不到畫面，可以自己放封面圖。'); } Preview.live.set(id, { data: { iu: f }, at: Date.now() }); Preview.redraw(id);
+}
+
+// ── 設定：總覽 → 帳號、一般、隱私、資料、更新、關於 ──
+let newVer = null;
+function webSettings(open) {
+  const u = WEB.user, sec = (id, ic, t, sum, ...body) => el('details', { id: 'st-' + id, open: open === id, class: 'stg' }, el('summary', {}, icon(ic), el('b', {}, t), el('span', {}, sum)), el('div', { class: 'in' }, body)), row = (...x) => el('div', { class: 'row' }, x);
+  const tog = (t, on, fn) => el('label', { class: 'tg' }, el('input', { type: 'checkbox', ...(on ? { checked: true } : 0), onchange: e => fn(e.target.checked) }), t), st = { ok: '全部已同步', busy: '同步中', err: '等待同步', local: '只存在這台裝置' }[Sync.state], upd = el('span', {}, newVer ? `有新版本 ${newVer.version}` : `目前是 ${WEB.version}`);
+  const D = dialog({ title: '設定', body: [
+    sec('acct', 'users', '帳號', u ? st : '還沒登入', u ? [el('p', {}, '目前登入：', el('b', {}, u.email || u.displayName || 'Google 帳號')), el('p', { class: 'hint' }, '用同一個 Google 帳號在別的裝置登入，就會看到同一份白板。'), row(btn(WEB.hasDrive() ? '雲端硬碟已連線' : '連接雲端硬碟', 'folder', async e => { if (await webDrive()) toast('雲端硬碟已連線'); }), btn('登出', 'lock-open', async () => { if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端。登出後要再登入同一個帳號才會補傳。`, '還是登出')) return; if (!Sync.dirty.size && !(await IDB.range('blobs', 'up:')).length) await IDB.clear().catch(() => { }); WEB.signOut(); } /* 都存到雲端了，就不在這台裝置留資料 */))] : [el('p', {}, '登入後，白板會存在你的帳號裡，換手機、換電腦都在。'), row(btn('用 Google 登入', 'users', webSignIn, 'pri'))]),
+    sec('gen', 'grid-3x3', '一般', '底紋、對齊、滾輪', tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
+    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
+    sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
+    sec('upd', 'refresh-cw', '更新', upd, el('p', {}, '開啟時會自動檢查新版本，更新不會動到你的白板。'), row(btn(newVer ? '立即更新' : '檢查更新', 'refresh-cw', () => newVer ? WEB.update() : webUpdate(true)))),
+    sec('about', 'circle-question-mark', '關於', 'KM 領域白板', el('p', {}, `KM 領域白板 ${WEB.version}`), row(el('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, icon('external-link'), '在 GitHub 看程式'), btn('怎麼用', 'circle-question-mark', () => { D.close(); openHelp(); })))] });
+}
+async function webUpdate(say) { try { const v = await WEB.latest(); if (v.version && v.version !== WEB.version) { if (say || newVer?.version !== v.version) toast(`有新版本 ${v.version}${v.notes?.[0] ? '：' + v.notes[0] : ''}`, ['更新', () => WEB.update()], 15000); newVer = v; } else if (say) toast(`已經是最新版 ${WEB.version}`); } catch { if (say) toast('現在查不到版本資訊，請檢查網路。'); } }
+function webInstall() { const li = (h, ...s) => [el('h3', { style: 'margin:14px 0 4px;font-size:17px' }, h), el('ol', { style: 'margin:0;padding-left:1.4em;line-height:1.7' }, s.map(x => el('li', {}, x)))]; dialog({ title: '電腦和手機怎麼打開', body: [el('p', {}, '任何裝置打開 ', el('b', {}, location.host + location.pathname), '，登入同一個 Google 帳號就是同一塊白板。'), WEB.canInstall && btn('現在安裝成 App', 'monitor-down', () => WEB.install(), 'pri'), li('Android（Chrome）', '右上 ⋮ → Add to Home screen（加到主畫面）→ Install（安裝）', '之後在其他 App 按「分享」，可以直接選 KM 領域白板，網址就變成卡片'), li('Windows（Chrome 或 Edge）', '網址列右邊的安裝圖示 → Install（安裝）', '開始功能表和桌面會多一個圖示'), li('iPhone、iPad（Safari）', '分享 → Add to Home Screen（加入主畫面）')] }); }
