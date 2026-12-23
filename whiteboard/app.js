@@ -4,7 +4,7 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.1.3', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.1.4', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
@@ -551,7 +551,7 @@ function zlabels() {
   zlFit = [...kids].map(([id, k]) => ({ id, z: Math.max(...k.map(c => Math.max(88 / c.w, 42 / c.h))) })); zlKey = zlMode(); const small = new Map(zlFit.filter(f => S.cam.z < f.z).map(f => [f.id, f.z])), cut = i => { for (let p = i.p; p; p = get(p)?.p) if (small.has(p)) return true; return false; };
   $('#L-zl').replaceChildren(...L.filter(i => !cut(i)).map(i => {
     const zt = small.get(i.id), top = !zt && (kids.has(i.id) || !(secKids.get(i.id) || []).length); let d;
-    return el('div', { class: `zl c-${i.c || 'green'} ` + (top ? 'top' : zt ? 'in big' : 'in'), style: `left:${top ? i.x : i.x + i.w / 2}px;top:${top ? i.y : i.y + i.h / 2}px;--w:${i.w}` }, el('button', { tabindex: '-1', onpointerdown(e) { d = [e.clientX, e.clientY]; }, onclick(e) {
+    return el('div', { class: `zl c-${i.c || 'green'} ` + (top ? 'top' : zt ? 'in big' : 'in'), style: `left:${top ? i.x : i.x + i.w / 2}px;top:${top ? i.y : i.y + i.h / 2}px;--w:${i.w}` }, el('button', { tabindex: '-1', 'data-zs': i.id, onpointerdown(e) { d = [e.clientX, e.clientY]; }, onclick(e) {
       if (S.tool !== 'select' || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6) return; const fit = (innerWidth - 2 * Math.min(70, innerWidth * .08)) / i.w; if (!zt || fit >= zt) return flyTo([i.id]);
       const z = Math.min(zt * 1.08, FAR * .98), w = innerWidth / z, h = (innerHeight - 176) / z; flyBox({ x: i.w > w ? i.x - 24 / z : i.x + (i.w - w) / 2, y: i.h > h ? i.y - 50 / z : i.y + (i.h - h) / 2, w, h }, 380, 0);
     } }, i.ti || '未命名領域'));
@@ -670,7 +670,7 @@ const Render = {
   mind(it, e) { e.classList.add('mind', 'c-' + (it.c || 'blue')); if (!it.mp || !get(it.mp)) e.classList.add('root'); e.append(txtStyle(edDiv('tx', it.tx, '主題', fontCls(it)), it)); },
   section(it, e) {
     e.classList.add('section', 'c-' + (it.c || 'green')); const all = closure([it.id]); all.delete(it.id); const n = [...all].filter(i => get(i).t !== 'conn').length;
-    const head = el('div', { class: 'shead', 'data-grip': '1' }, el('button', { class: 'tog', 'data-act': 'col', 'aria-expanded': String(!it.col), 'aria-label': it.col ? '展開領域' : '收起領域' }, icon(it.col ? 'chevron-right' : 'chevron-down')), edDiv('ti', it.ti, '領域名稱'), !it.col && n > 0 && el('span', { class: 'cnt' }, n));
+    const head = el('div', { class: 'shead', 'data-grip': '1' }, el('button', { class: 'tog', 'data-act': 'col', 'aria-expanded': String(!it.col), 'aria-label': it.col ? '展開領域' : '收起領域' }, icon(it.col ? 'chevron-right' : 'chevron-down')), edDiv('ti', it.ti, '領域名稱'), !it.col && n > 0 && el('span', { class: 'cnt' }, n), !it.lk && el('span', { class: 'mvi', 'aria-hidden': 'true' }, icon('move')));
     e.append(head);
     if (it.col) {
       e.classList.add('col'); const cnt = {}; for (const i of all) { const o = get(i), k = o.t === 'card' ? 'link' : o.t === 'ink' ? 'pen-line' : o.t === 'section' ? 'map' : o.t === 'mind' ? 'network' : o.t === 'image' ? 'image' : o.t === 'conn' ? null : 'sticky-note'; if (k) cnt[k] = (cnt[k] || 0) + 1; }
@@ -862,7 +862,7 @@ stage.addEventListener('keydown', e => {
 });
 
 // ───────── 找東西 ─────────
-const idAt = t => t?.closest?.('[data-id]')?.dataset.id;
+const idAt = t => t?.closest?.('[data-id]')?.dataset.id, labAt = t => t?.closest?.('[data-zs]')?.dataset.zs;
 function sectionAt(p, ex) { let best = null, bd = -1; for (const it of S.items.values()) { if (it.t !== 'section' || ex?.has(it.id) || hid.get(it.id) || !inside(p, box(it))) continue; const d = depthOf(it) + (it.col ? .5 : 0); if (d > bd) { bd = d; best = it; } } return best; }
 function itemAt(p, ex) { let best = null; for (const it of S.items.values()) { if (it.t === 'conn' || it.t === 'ink' || ex?.has(it.id) || hid.get(it.id) || !inside(p, rbox(it))) continue; const s = it.t === 'section' ? -1e9 + depthOf(it) : it.z || 0; if (!best || s >= best.s) best = { it, s }; } return best?.it; }
 const setP = (id, p) => { const it = get(id); if (it && (it.p || null) !== (p || null)) upd(id, { p: p || null }); };
@@ -877,7 +877,7 @@ stage.addEventListener('pointerdown', e => {
   const touches = [...ptrs.values()].filter(p => p.k === 'touch');
   if (touches.length === 2) { op?.cancel?.(); op = opPinch(); return; } if (ptrs.size > 1) return;
   stage.focus({ preventScroll: true }); op = pickOp(e); if (op?.grab) try { stage.setPointerCapture(e.pointerId); } catch { }
-  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); ctxMenu(e.clientX, e.clientY, idAt(e.target)); const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
+  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); ctxMenu(e.clientX, e.clientY, idAt(e.target) || labAt(e.target)); const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
 });
 addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) { hoverMove(e); return; } const far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === 'mouse' ? 3 : 8);
@@ -892,7 +892,7 @@ const up = e => {
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 stage.addEventListener('click', e => { if (moved || S.tool !== 'select') { e.preventDefault(); e.stopPropagation(); return; } const b = e.target.closest('[data-act]'); if (b) { e.preventDefault(); itemAct(idAt(b), b.dataset.act, b); } }, true);
 stage.addEventListener('dragstart', e => e.preventDefault());
-stage.addEventListener('contextmenu', e => { if (Edit.ed?.contains(e.target)) return; e.preventDefault(); if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return; if (!moved) ctxMenu(e.clientX, e.clientY, idAt(e.target)); });
+stage.addEventListener('contextmenu', e => { if (Edit.ed?.contains(e.target)) return; e.preventDefault(); if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return; if (!moved) ctxMenu(e.clientX, e.clientY, idAt(e.target) || labAt(e.target)); });
 stage.addEventListener('wheel', e => {
   const sc = e.target.closest?.('.scroll'); if (sc && !e.ctrlKey && S.sel.has(idAt(sc)) && (sc.scrollHeight > sc.clientHeight || sc.scrollWidth > sc.clientWidth)) return; if (Edit.ed?.contains(e.target)) return;
   e.preventDefault(); flyId++; const k = e.deltaMode === 1 ? 32 : 1, dx = e.deltaX * k, dy = e.deltaY * k, mouse = e.deltaMode === 1 || (!e.deltaX && Math.abs(e.deltaY) >= 100 && Number.isInteger(e.deltaY));
@@ -917,9 +917,13 @@ function pickOp(e) {
   if (T === 'text') return { tap() { setTool('select'); const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); } };
   if (T === 'note' || T === 'shape' || T === 'section') return opBox(T, p);
   const kc = e.target.closest?.('.lkb [data-kc]'); if (kc && S.sel.has(id)) return opKanban(e, id, kc);
-  if (it && !it.lk) return opPress(e, it);
+  const lab = get(labAt(e.target)); if (lab && !lab.lk && T === 'select') return opSec(e, lab.id, () => select([]));
+  // 已選取的領域：電腦按住空白處、手機按住裡面任何地方（整塊看得見時）都能搬；比畫面大時手指滑動仍是移動畫面
+  const tch = e.pointerType === 'touch', own = T === 'select' && !e.shiftKey && S.sel.size === 1 && get([...S.sel][0]), grab = own?.t === 'section' && !own.lk && it?.id !== own.id && (!tch || own.w * S.cam.z <= innerWidth && own.h * S.cam.z <= innerHeight) && (() => { let s = it || sectionAt(p); while (s && s.id !== own.id) s = get(s.p); return !!s; })();
+  if (it && !it.lk) return grab && tch ? opSec(e, own.id, v => opPress(e, it).tap(v)) : opPress(e, it);
   if (it?.lk) return e.pointerType === 'touch' ? opPan(e, () => select([id])) : { ...opMarquee(e, p), tap: () => select([id], e.shiftKey) };
-  const empty = v => { const s = sectionAt(p), t = Date.now(); if (t - lastTap.t < 380 && lastTap.id === '_' && Math.hypot(lastTap.x - v.clientX, lastTap.y - v.clientY) < 24) { lastTap.t = 0; const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); return; } lastTap = { id: '_', t, x: v.clientX, y: v.clientY }; if (s && !v.shiftKey) select([s.id]); else if (!v.shiftKey) select([]); };
+  const empty = v => { const s = sectionAt(p), t = Date.now(); if (t - lastTap.t < 380 && lastTap.id === '_' && Math.hypot(lastTap.x - v.clientX, lastTap.y - v.clientY) < 24) { lastTap.t = 0; const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); return; } lastTap = { id: '_', t, x: v.clientX, y: v.clientY }; if (s && !v.shiftKey) { select([s.id]); if (!s.lk) secHint(); } else if (!v.shiftKey) select([]); };
+  if (grab) return opSec(e, own.id, empty);
   return e.pointerType === 'touch' ? opPan(e, empty) : { ...opMarquee(e, p), tap: empty };
 }
 function opPress(e, it) {
@@ -936,6 +940,11 @@ function opPress(e, it) {
     },
   };
 }
+/** 按住領域拖曳：整塊連同裡面的東西一起走；只點一下就做 tap */
+function opSec(e, id, tap) { let d = null; return { move(v) { if (!d) { if (!(S.sel.size === 1 && S.sel.has(id))) select([id]); d = opDrag(e, v.altKey); } d.move(v); }, up(v) { d?.up(v); }, cancel() { d?.cancel(); }, tap }; }
+/** 從工具列的「移動」按鈕開始拖領域 */
+function grabSec(e, id) { if (e.button || ptrs.size || op) return; e.preventDefault(); closePop(); flyId++; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, k: e.pointerType }); moved = false; op = opSec(e, id, () => toast('按住「移動」不要放開，再拖到想放的地方。')); }
+const secHint = () => { if (!small() || LS.get('sechint')) return; LS.set('sechint', 1); toast('按住這塊領域就能拖動，裡面的東西會一起走。', null, 6000); };
 function snapSets(ex) { const v = viewRect(200), xs = [], ys = []; let n = 0; for (const it of S.items.values()) { if (ex.has(it.id) || it.t === 'conn' || it.t === 'ink' || hid.get(it.id)) continue; const b = rbox(it); if (!hits(b, v) || ++n > 300) continue; xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h / 2, b.y + b.h); } return { xs, ys }; }
 function snapTo(vals, targets, th) { let best = null; for (const v of vals) for (const t of targets) { const d = t - v; if (Math.abs(d) < th && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t }; } return best; }
 let autoPan = null;
@@ -944,6 +953,8 @@ function opDrag(e, dup) {
   const top = [...S.sel].filter(i => !get(i).lk), set = closure(top); for (const i of [...set]) if (get(i).lk && !S.sel.has(i) && !set.has(get(i).p)) set.delete(i);
   const org = new Map([...set].map(i => [i, get(i)])), b0 = union([...set].filter(i => !hid.get(i)).map(i => itemBox(get(i)))) || { x: 0, y: 0, w: 0, h: 0 }, s0 = evp(e), sn = snapSets(set), one = top.length === 1 && get(top[0]); let sec = null, tree = null;
   for (const i of set) els.get(i) && (els.get(i).style.pointerEvents = 'none');
+  /** 領域要放進哪個領域：看自己的中心落在哪裡，而且對方要比自己大 */
+  const into = p => { if (one?.t !== 'section') return sectionAt(p, set); const b = box(get(one.id)); let s = sectionAt(center(b), set); while (s && !s.col && s.w * s.h < b.w * b.h) s = get(s.p); return s; };
   const ring = (n) => { if (tree === n) return; els.get(tree)?.classList.remove('hit-ring'); tree = n; els.get(n)?.classList.add('hit-ring'); };
   const over = n => { if (sec?.id === n?.id) return; els.get(sec?.id)?.classList.remove('over'); sec = n; els.get(n?.id)?.classList.add('over'); };
   const end = () => { over(null); ring(null); Ov.guides = []; for (const i of set) els.get(i) && (els.get(i).style.pointerEvents = ''); cancelAnimationFrame(autoPan); selDirty = true; wake(); };
@@ -952,12 +963,12 @@ function opDrag(e, dup) {
       const p = evp(v); let dx = p.x - s0.x, dy = p.y - s0.y; Ov.guides = []; if (v.shiftKey) Math.abs(dx) > Math.abs(dy) ? dy = 0 : dx = 0; const th = 7 / S.cam.z;
       if (S.snap && !v.ctrlKey && set.size < 400) { const a = snapTo([b0.x + dx, b0.x + dx + b0.w / 2, b0.x + dx + b0.w], sn.xs, th), c = snapTo([b0.y + dy, b0.y + dy + b0.h / 2, b0.y + dy + b0.h], sn.ys, th); if (a) { dx += a.d; Ov.guides.push({ x: a.at }); } if (c) { dy += c.d; Ov.guides.push({ y: c.at }); } }
       if (S.gridSnap) { if (!Ov.guides.some(g => g.x != null)) dx = Math.round((b0.x + dx) / DOT) * DOT - b0.x; if (!Ov.guides.some(g => g.y != null)) dy = Math.round((b0.y + dy) / DOT) * DOT - b0.y; }
-      for (const o of org.values()) put(movedTo(o, dx, dy)); over(sectionAt(p, set));
+      for (const o of org.values()) put(movedTo(o, dx, dy)); over(into(p));
       const tgt = one && one.t !== 'section' && one.t !== 'conn' ? itemAt(p, set) : null; ring(tgt && inTree(tgt) && (tgt.t === 'mind' || inTree(one)) ? tgt.id : null);
     },
     up() {
       const t = tree, s = sec; end(); if (t) { attachTree(one.id, t); } else {
-        let k = 0; for (const i of set) { const it = get(i); if (it.p && set.has(it.p)) continue; if (it.t === 'conn' && it.a.i && it.b.i) continue; const c = center(itemBox(it)), n = s && top.length === 1 ? s : sectionAt(c, set); setP(i, n?.id); if (n?.col) { const g = shifted(get(i), n.x + 24 + (k % 4) * 40 - it.x, n.y + 64 + k * 30 - it.y); put(g); k++; } }
+        let k = 0; for (const i of set) { const it = get(i); if (it.p && set.has(it.p)) continue; if (it.t === 'conn' && it.a.i && it.b.i) continue; const c = center(itemBox(it)), n = top.length === 1 && (s || i === one.id && one.t === 'section') ? s : sectionAt(c, set); setP(i, n?.id); if (n?.col) { const g = shifted(get(i), n.x + 24 + (k % 4) * 40 - it.x, n.y + 64 + k * 30 - it.y); put(g); k++; } }
         if (one?.mp && get(one.mp) && !rootOf(one.id).free) upd(rootOf(one.id).id, { free: true });
       } commit(); selDraw();
     }, cancel() { end(); rollback(); selDraw(); },
@@ -1221,7 +1232,7 @@ function drawBar() {
   const its = selItems(), b = $('#sbar'); if (!its.length || Edit.id || S.present || op?.pinch) { b.hidden = true; return; } const one = its.length === 1 && its[0], T = new Set(its.map(i => i.t)), all = (...t) => [...T].every(x => t.includes(x)), k = [], add = (...x) => k.push(...x.filter(Boolean)), sp = () => k.length && !k[k.length - 1].classList?.contains('sp') && k.push(el('i', { class: 'sp' }));
   if (one?.lk) { b.replaceChildren(tb('解除鎖定', 'lock-open', lockSel)); b.hidden = false; return placeBar(); }
   if (one && safeUrl(one.url)) add(el('a', { class: 'txb', href: one.url, target: '_blank', rel: 'noopener', style: 'background:var(--accent);color:var(--on-accent);text-decoration:none' }, icon('external-link'), '開啟'));
-  if (one?.t === 'section') { add(el('button', { class: 'txb', onclick: () => toggleSection(one.id) }, icon(one.col ? 'maximize-2' : 'minimize-2'), one.col ? '展開' : '收起')); if (!one.col) add(tb('把裡面排整齊', 'layout-grid', () => tidy(one.id))); }
+  if (one?.t === 'section') { add(el('button', { class: 'txb mv', 'data-mv': one.id, title: '按住拖曳，整塊領域和裡面的東西一起移動', onpointerdown: e => grabSec(e, one.id) }, icon('move'), '移動'), el('button', { class: 'txb', onclick: () => toggleSection(one.id) }, icon(one.col ? 'maximize-2' : 'minimize-2'), one.col ? '展開' : '收起')); if (!one.col) add(tb('把裡面排整齊', 'layout-grid', () => tidy(one.id))); }
   if (one?.t === 'card' && one.kind === 'ndb') add(tb('顯示方式', 'eye', e => Preview.viewMenu(one.id, e.currentTarget))); if (one?.t === 'card') add(tb('放大預覽', 'maximize-2', () => openViewer(one.id)), tb('重新抓預覽', 'refresh-cw', () => Preview.refresh(one.id)));
   if (one?.t === 'doc') add(tb('打開卡片', 'square-pen', () => openDoc(one.id))); if (one?.t === 'board') add(el('button', { class: 'txb', onclick: () => openBoard(one.ref) }, icon('layers'), '進入')); if (one && inTree(one)) add(tb('長出下層', 'git-branch-plus', () => addChild(one.id), { k: 'Tab' }), tb('樹狀圖排整齊', 'network', () => act(() => layoutTree(rootOf(one.id).id))));
   const cur = its[0].c, line = all('text', 'conn', 'ink', 'mind'); if (all('note', 'text', 'shape', 'conn', 'ink', 'mind', 'section', 'doc', 'table')) add(el('button', { class: `sw c-${cur || 'gray'}` + (line ? ' l' : ''), 'aria-label': '顏色', title: '顏色', onclick: e => menu([{ node: swatches(cur, c => { closeMenu(); act(() => { for (const i of its) { upd(i.id, { c }); if (i.t === 'mind') for (const d of closure([i.id])) if (get(d).t === 'mind') upd(d, { c }); } }); }, line) }], e.currentTarget) }));
@@ -1603,8 +1614,9 @@ async function importPack(d) {
   const t = toast('正在放預覽圖…', null, 6e5), say = t.querySelector('span') || t, q = [...by];
   await Promise.all([1, 2, 3, 4].map(async () => { for (let x; (x = q.shift());) { const [ref, ids] = x, u = C.get(ref), b = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); for (const id of ids) if (get(id)) { quiet(id, { thumb: b, pk: sig(u) }); n++; } say.textContent = `正在放預覽圖 ${++k}／${by.size}`; } }));
   for (const i of here()) { const s = N.get(i.ref); if (s && !(i.snap?.at >= s.at)) { quiet(i.id, { snap: { at: s.at, d: s.d }, kind: s.kind, ...(s.ic ? { ic: s.ic } : 0) }); m++; } }
-  const same = ([id, g]) => { const i = get(id); return i && ['x', 'y', 'w', 'h'].every((c, j) => Math.abs(i[c] - g.from[j]) < 1.5); }, G = (Array.isArray(d.geo) ? d.geo : []).map(Object.entries).filter(g => g.length && g.every(same));
-  if (G.length) act(() => { for (const g of G) for (const [id, { to: [x, y, w, h] }] of g) upd(id, { x, y, w, h }); }); for (const i of here()) Preview.redraw(i.id);
+  // 整塊領域被搬走過也沒關係：只要裡面的相對位置沒變，就在新位置套用
+  const near = (a, b) => Math.abs(a - b) < 1.5, off = g => { const [id, { from: f }] = g[0], o = get(id); return o ? [o.x - f[0], o.y - f[1]] : [0, 0]; }, same = g => { const [dx, dy] = off(g); return g.every(([id, { from: f }]) => { const i = get(id); return i && near(i.x, f[0] + dx) && near(i.y, f[1] + dy) && near(i.w, f[2]) && near(i.h, f[3]); }); }, G = (Array.isArray(d.geo) ? d.geo : []).map(Object.entries).filter(g => g.length && same(g));
+  if (G.length) act(() => { for (const g of G) { const [dx, dy] = off(g); for (const [id, { to: [x, y, w, h] }] of g) upd(id, { x: x + dx, y: y + dy, w, h }); } }); for (const i of here()) Preview.redraw(i.id);
   t.remove(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt'].includes(i.kind)).length;
   toast((n || m ? `已補上 ${[n && n + ' 張預覽圖', m && m + ' 張卡片的內容'].filter(Boolean).join('、')}。` : '預覽都已經是最新的。') + (no ? `還有 ${no} 張沒有預覽。` : '每張卡片都有預覽了。') + (G.length ? '放 Notion 內容的卡片有加大。' : ''), G.length ? ['還原大小', undo] : null, 12000);
 }
@@ -1627,7 +1639,7 @@ async function aiWeb(id) { const it = get(id); if (!safeUrl(it.url)) return; awa
 
 // ───────── 說明、安裝、重設 ─────────
 function openHelp() { const K = [['選取 / 移動畫面', 'V / H、按住空白鍵'], ['手寫 / 螢光筆 / 擦掉', 'P / I / E'], ['便利貼 / 文字 / 圖形', 'N / T / R'], ['連線 / 樹狀圖 / 領域', 'C / M / F'], ['套索 / 雷射筆 / 留言', 'Q / L / K'], ['長出下層 / 同層', 'Tab / Enter'], ['編輯文字', 'F2 或點兩下'], ['復原 / 重做', 'Ctrl Z / Ctrl Y'], ['複製一份', 'Ctrl D 或按 Alt 拖曳'], ['群組 / 解散', 'Ctrl G / Ctrl Shift G'], ['最上層 / 最下層', 'Ctrl ] / Ctrl ['], ['尋找', 'Ctrl F'], ['看全部 / 看選取', 'Shift 1 / Shift 2'], ['關掉對齊輔助', '拖曳時按 Ctrl'], ['縮放', '滑鼠滾輪、兩指開合']]; const row = (i, t, d) => el('li', { style: 'display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)' }, icon(i), el('div', {}, el('b', {}, t), el('div', { style: 'color:var(--ink2);font-size:14px' }, d)));
-  dialog({ title: '怎麼用', wide: true, body: [el('ul', { style: 'list-style:none;margin:0 0 20px;padding:0' }, row('link', '網址變預覽卡', '在白板上直接貼上（Ctrl V）。' + (WEB ? 'Google、Canva、YouTube 可以在卡片裡直接打開' : 'Notion、Google、Canva 會顯示內容') + '；點卡片名稱就打開原檔。'), row('upload', '檔案存到雲端硬碟', '把檔案拖進白板，會上傳到你的 Google 雲端硬碟「領域白板的檔案」資料夾，卡片附上連結。' + (WEB ? '' : '每個檔案上限 16 MB。')), row('network', '樹狀圖', '選一個物件按 Tab 長出下層、按 Enter 長同層。把節點拖到別的節點上就會換位置。便利貼、卡片也能接進樹狀圖。'), row('map', '領域', '按「領域」拉一個框，裡面的東西會跟著一起移動。按左上角的箭頭收起或展開；也可以選好東西再按「圈成一個領域」。'), row('pen-line', '手寫', '用觸控筆寫字時，手指會自動變成移動畫面。' + (WEB ? '' : '寫完選取筆跡，可以請 AI 轉成文字。')), !WEB && row('database', 'Notion 資料庫', '選取卡片後可以切換檢視、捲動內容；點某一列打開，狀態、選項和勾選可以直接改，會寫回 Notion。')), el('h3', { style: 'margin:0 0 6px;font-size:17px' }, '鍵盤快捷鍵'), el('div', { class: 'keys' }, K.map(([a, b]) => el('div', {}, a, el('kbd', {}, b))))] }); }
+  dialog({ title: '怎麼用', wide: true, body: [el('ul', { style: 'list-style:none;margin:0 0 20px;padding:0' }, row('link', '網址變預覽卡', '在白板上直接貼上（Ctrl V）。' + (WEB ? 'Google、Canva、YouTube 可以在卡片裡直接打開' : 'Notion、Google、Canva 會顯示內容') + '；點卡片名稱就打開原檔。'), row('upload', '檔案存到雲端硬碟', '把檔案拖進白板，會上傳到你的 Google 雲端硬碟「領域白板的檔案」資料夾，卡片附上連結。' + (WEB ? '' : '每個檔案上限 16 MB。')), row('network', '樹狀圖', '選一個物件按 Tab 長出下層、按 Enter 長同層。把節點拖到別的節點上就會換位置。便利貼、卡片也能接進樹狀圖。'), row('map', '領域', '按「領域」拉一個框圈出範圍。要搬家時，按住領域的名稱拖曳，或先點一下領域再按住空白處拖，裡面的東西會一起走。按左上角的箭頭收起或展開；也可以選好東西再按「圈成一個領域」。'), row('pen-line', '手寫', '用觸控筆寫字時，手指會自動變成移動畫面。' + (WEB ? '' : '寫完選取筆跡，可以請 AI 轉成文字。')), !WEB && row('database', 'Notion 資料庫', '選取卡片後可以切換檢視、捲動內容；點某一列打開，狀態、選項和勾選可以直接改，會寫回 Notion。')), el('h3', { style: 'margin:0 0 6px;font-size:17px' }, '鍵盤快捷鍵'), el('div', { class: 'keys' }, K.map(([a, b]) => el('div', {}, a, el('kbd', {}, b))))] }); }
 function openInstall() { if (WEB) return webInstall(); const li = (h, ...s) => [el('h3', { style: 'margin:14px 0 4px;font-size:17px' }, h), el('ol', { style: 'margin:0;padding-left:1.4em;line-height:1.7' }, s.map(x => el('li', {}, x)))]; dialog({ title: '電腦和手機怎麼打開', body: [li('Windows', '打開 Claude 桌面版（Claude Desktop），用同一個帳號登入', '在 Artifacts（作品）裡打開「領域白板」', '右上角選單 → 安裝成 Windows App'), li('Android 手機或平板', '打開 Claude App，用同一個帳號登入', '在 Artifacts（作品）裡打開「領域白板」', '想放到桌面：用 Chrome 打開這個網址 → 右上 ⋮ → Add to Home screen（加到主畫面）'), li('任何電腦的瀏覽器', '登入 claude.ai，打開同一個連結就是同一塊白板'), el('p', { class: 'hint' }, '內容會存在你的帳號裡，換裝置打開會自動同步。沒有網路時先存在這台裝置，連上後補傳。')] }); }
 function resetDlg() { const D = dialog({ title: '清空或重設', body: [el('div', { class: 'row', style: 'flex-direction:column;align-items:stretch' }, btn('清空這塊白板的內容', 'trash-2', async () => { D.close(); if (!await confirmDlg('清空這塊白板？', `會拿掉全部 ${S.items.size} 個物件。按「復原」可以救回來。上傳到雲端硬碟的檔案不會被刪。`, '清空', true)) return; act(() => { for (const id of [...S.items.keys()]) del(id); }); selDraw(); hello(); toast('已清空', ['復原', undo], 9000); }, 'dan'), btn('清掉這台裝置的暫存，重新從雲端載入', 'refresh-cw', async () => { D.close(); if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端，現在清掉會不見。`, '還是要清', true)) return; if (!Sync.db) { if (!await confirmDlg('目前沒有連到雲端', '這台裝置上的內容會全部消失，而且不能復原。', '清掉', true)) return; } await IDB.clear(); try { for (const k of Object.keys(localStorage)) if (k.startsWith(LSP)) localStorage.removeItem(k); } catch { } location.reload(); }))] }); }
 
