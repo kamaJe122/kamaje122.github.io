@@ -4,7 +4,7 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.1.1', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.1.2', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
@@ -92,7 +92,7 @@ window.LYWEB = (() => {
     switch (it.kind) {
       case 'gdoc': return r && `https://docs.google.com/document/d/${r}/preview`; case 'gsheet': return r && `https://docs.google.com/spreadsheets/d/${r}/preview`; case 'gslide': return r && `https://docs.google.com/presentation/d/${r}/preview`; case 'gdraw': return r && `https://docs.google.com/drawings/d/${r}/preview`;
       case 'gform': return u.replace(/\/(edit|viewform|preview).*$/, '') + '/viewform?embedded=true'; case 'gfile': return r && `https://drive.google.com/file/d/${r}/preview`; case 'gfolder': return r && `https://drive.google.com/embeddedfolderview?id=${r}#grid`;
-      case 'canva': { const m = u.match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]{8,}))?/); return m && `https://www.canva.com/design/${m[1]}/${m[2] ? m[2] + '/' : ''}view?embed`; }
+      case 'canva': { const m = u.match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]{8,}))?/); return m && m[2] ? `https://www.canva.com/design/${m[1]}/${m[2]}/view?embed` : null; /* 沒有公開檢視連結的私人設計，Canva 不讓別的網頁顯示 */ }
       case 'yt': return r && `https://www.youtube-nocookie.com/embed/${r}`; case 'notion': case 'npg': case 'ndb': return /\.notion\.site$/.test(h) && it.ref ? `https://${h}/ebd/${r}` : null;
     } return null;
   }
@@ -1500,7 +1500,7 @@ async function openViewer(id) {
   if (L()?.rows) return body.append(Preview.sheet(L().rows, 500)); if (L()?.files) return body.append(el('ul', { class: 'fl' }, L().files.map(f => el('li', {}, el('a', { href: safeUrl(f.u) || '#', target: '_blank', rel: 'noopener' }, icon('file-text'), f.n))))); if (L()?.text) return body.append(el('div', { class: 'doc' }, mdView(L().text, 800)));
   const pg = el('div', { class: 'pgs' }); body.append(pg); const im = it.thumb && await blobUrl(it.thumb); if (im) pg.append(el('img', { src: im, alt: '第一頁' })); const isPdf = it.mm === 'application/pdf' || it.kind === 'gdoc' || it.kind === 'gslide' || /\.pdf$/i.test(it.name || '');
   if (isPdf && it.ref) { const note = el('p', { class: 'hint' }, '讀取全部頁面中…'); pg.append(note); try { const b = bytesOf(await tool('Google Drive', 'download_file_content', { fileId: it.ref, ...(it.kind === 'gdoc' || it.kind === 'gslide' ? { exportMimeType: 'application/pdf' } : {}) }, { cache: false })), d = await pdfOpen(b), n = Math.min(d.numPages, 40); pg.replaceChildren(); for (let i = 1; i <= n && V.id === id; i++) pg.append(await pdfPage(d, i, 1100)); if (d.numPages > n) pg.append(el('p', { class: 'hint' }, `先顯示前 ${n} 頁，共 ${d.numPages} 頁。`)); } catch (e) { note.textContent = why(e, 'Google Drive'); } return; }
-  if (it.kind === 'canva') { const more = btn('多看幾頁', 'plus', async () => { more.disabled = true; try { const from = pg.querySelectorAll('img').length + 1, pages = Array.from({ length: Math.min(5, (it.pg || 1) - from + 1) }, (_, i) => from + i), r = await tool('Canva', 'read-design', { design_id: it.ref, filter: { fields: ['thumbnails'], thumbnail_pages: pages }, user_intent: '在個人白板上顯示這份設計的更多頁' }); for (const b of (r.content || []).filter(c => c.type === 'image')) more.before(el('img', { src: `data:${b.mimeType || 'image/png'};base64,${b.data}`, alt: '設計頁面' })); if (pg.querySelectorAll('img').length >= (it.pg || 1)) more.remove(); } catch (e) { toast(why(e, 'Canva')); } more.disabled = false; }); if ((it.pg || 1) > 1) pg.append(more); } if (!pg.children.length) pg.append(el('p', { class: 'hint' }, '這種檔案沒有預覽畫面，請按「開啟原檔」。'));
+  if (it.kind === 'canva' && !WEB) { const more = btn('多看幾頁', 'plus', async () => { more.disabled = true; try { const from = pg.querySelectorAll('img').length + 1, pages = Array.from({ length: Math.min(5, (it.pg || 1) - from + 1) }, (_, i) => from + i), r = await tool('Canva', 'read-design', { design_id: it.ref, filter: { fields: ['thumbnails'], thumbnail_pages: pages }, user_intent: '在個人白板上顯示這份設計的更多頁' }); for (const b of (r.content || []).filter(c => c.type === 'image')) more.before(el('img', { src: `data:${b.mimeType || 'image/png'};base64,${b.data}`, alt: '設計頁面' })); if (pg.querySelectorAll('img').length >= (it.pg || 1)) more.remove(); } catch (e) { toast(why(e, 'Canva')); } more.disabled = false; }); if ((it.pg || 1) > 1) pg.append(more); } if (!pg.children.length) pg.append(el('p', { class: 'hint' }, '這種檔案沒有預覽畫面，請按「開啟原檔」。'));
 }
 
 // ───────── 從帳號挑東西 ─────────
@@ -1580,7 +1580,15 @@ async function exportImg(k, sel) {
   } catch (e) { console.warn('export', e); toast('這個瀏覽器產生圖片失敗。可以改用系統的螢幕截圖，或在電腦上再試一次。'); } finally { t.remove(); }
 }
 async function exportJson() { const b = S.boards.get(S.bid), blobs = {}; for (const i of S.items.values()) for (const k of ['img', 'thumb']) if (i[k] && !blobs[i[k]]) try { const u = await blobUrl(i[k]); if (u) blobs[i[k]] = await dataUrl(await (await fetch(u)).blob()); } catch { } await save(fname('json'), new Blob([JSON.stringify({ app: 'lingyu-whiteboard', v: 1, board: { name: b.name, bg: b.bg }, items: [...S.items.values()], blobs })], { type: 'application/json' })); }
-function importJson() { const i = $('#pickjson'); i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'lingyu-whiteboard' || !Array.isArray(d.items)) throw 0; const m = {}; for (const [k, u] of Object.entries(d.blobs || {})) if (/^data:image\/[\w+.-]+;base64,/.test(u)) m[k] = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); const good = d.items.filter(o => o && typeof o.id === 'string' && /^[\w-]{1,60}$/.test(o.id) && (Render[o.t] || (o.t === 'conn' && o.a && o.b))); const b = newBoard(String(d.board?.name || '匯入的白板').slice(0, 80)); b.bg = d.board?.bg || 'dots'; await openBoard(b.id); act(() => { for (const o of good) put({ ...o, ...(o.img && { img: m[o.img] || o.img }), ...(o.thumb && { thumb: m[o.thumb] || o.thumb }) }); }); undoS.length = 0; hello(); fitAll(0); toast(`已匯入 ${good.length} 個物件，放在新的白板裡。`); } catch { toast('這不是領域白板的備份檔，請選之前匯出的 .json 檔。'); } }; i.click(); }
+/** 封面包：只把圖補進還沒有封面的卡片，不新增東西、不動位置。目前這塊白板沒有對應的卡片時，自動打開有的那一塊 */
+async function importCovers(c) {
+  const C = new Map(Object.entries(c).filter(([, u]) => /^data:image\/[\w+.-]+;base64,/.test(u))), hit = i => i?.t === 'card' && C.has(i.ref), here = () => [...S.items.values()].filter(hit);
+  if (!here().length) { const n = new Map(); for (const [k, v] of await IDB.range('items', '')) { const b = k.split('/')[1]; if (hit(v) && S.boards.has(b)) n.set(b, (n.get(b) || 0) + 1); } const b = [...n].sort((x, y) => y[1] - x[1])[0]; if (!b) return toast('找不到對應的卡片。請先打開要補封面的那塊白板，再匯入一次。', null, 9000); await openBoard(b[0]); }
+  const todo = here().filter(i => !i.thumb), by = new Map(); if (!todo.length) return toast('這些卡片都已經有封面了。'); const t = toast('正在補封面…', null, 60000); let n = 0;
+  for (const i of todo) { if (!by.has(i.ref)) { const u = C.get(i.ref); by.set(i.ref, await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) }))); } if (get(i.id)) { quiet(i.id, { thumb: by.get(i.ref) }); n++; } }
+  t.remove(); toast(`已補上 ${n} 張封面，卡片的位置沒有變。`, null, 8000);
+}
+function importJson() { const i = $('#pickjson'); i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app === 'lingyu-whiteboard' && d.covers) return await importCovers(d.covers); if (d.app !== 'lingyu-whiteboard' || !Array.isArray(d.items)) throw 0; const m = {}; for (const [k, u] of Object.entries(d.blobs || {})) if (/^data:image\/[\w+.-]+;base64,/.test(u)) m[k] = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); const good = d.items.filter(o => o && typeof o.id === 'string' && /^[\w-]{1,60}$/.test(o.id) && (Render[o.t] || (o.t === 'conn' && o.a && o.b))); const b = newBoard(String(d.board?.name || '匯入的白板').slice(0, 80)); b.bg = d.board?.bg || 'dots'; await openBoard(b.id); act(() => { for (const o of good) put({ ...o, ...(o.img && { img: m[o.img] || o.img }), ...(o.thumb && { thumb: m[o.thumb] || o.thumb }) }); }); undoS.length = 0; hello(); fitAll(0); toast(`已匯入 ${good.length} 個物件，放在新的白板裡。`); } catch { toast('這不是領域白板的備份檔，請選之前匯出的 .json 檔。'); } }; i.click(); }
 
 // ───────── AI ─────────
 async function ai(prompt, o = {}) { const s = await cap('sample'); if (!s) throw { code: 'off' }; return o.json ? s.json(prompt, o.opt) : s(prompt, o.opt); }
@@ -1678,7 +1686,7 @@ const imgOk = u => new Promise(r => { const i = new Image(), T = setTimeout(() =
 async function webThumb(it) { const u = it.shot && it.kind === 'web' ? WEB.shotUrl(it.url) : WEB.thumbUrl(it); return u && await imgOk(u) ? u : null; }
 function webPlain(it, plain, face) {
   if (it.kind === 'web') return face(it); const f = WEB.frameUrl(it), t = { claude: 'Claude 作品要用新分頁打開', notion: 'Notion 頁面要用新分頁打開', npg: 'Notion 頁面要用新分頁打開', ndb: 'Notion 資料庫要用新分頁打開' }[it.kind];
-  return f ? plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live') : plain(it, el('p', {}, t || '點右下角打開'));
+  return f ? plain(it, null, btn('在這裡打開', 'play', () => { }, 'sm pri'), 'live') : it.kind === 'canva' && /\/design\//.test(it.url || '') ? plain(it, el('p', {}, '私人的 Canva 設計，這裡拿不到封面'), btn('放封面圖', 'image', () => { }, 'sm'), 'cover') : plain(it, el('p', {}, t || '點右下角打開'));
 }
 function webFrame(it) { const u = WEB.frameUrl(it); return u ? el('iframe', { class: 'fr', src: u, title: it.name || '預覽', loading: 'lazy', allow: 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-storage-access-by-user-activation' }) : null; }
 /** 網頁截圖：網址會傳給 WordPress 的 mShots 服務，所以第一次先問 */
