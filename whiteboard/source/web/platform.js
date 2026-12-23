@@ -8,6 +8,19 @@ window.LYWEB = (() => {
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = __FIREBASE__;
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
+  // ── 登入時要連 Google 好幾次。手機從登入視窗切回來、或訊號弱時很容易斷一下，所以自動重試，不要斷一次就放棄 ──
+  const net = { busy: false, last: '', onRetry: null, onWait: null, box: false }, rawFetch = window.fetch.bind(window), PROJ = 'https://identitytoolkit.googleapis.com/v1/projects?'; let conf = null;
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input?.url || String(input); if (!/^https:\/\/(identitytoolkit|securetoken)\.googleapis\.com\//.test(url)) return rawFetch(input, init);
+    const isConf = url.startsWith(PROJ), again = () => new Response(conf, { status: 200, headers: { 'Content-Type': 'application/json' } }); if (isConf && conf) return again();
+    for (let i = 0, t0 = Date.now(); ; i++) {
+      const ac = isConf ? new AbortController() : null, T = ac && setTimeout(() => ac.abort(), 8000); // 只有查設定可以中途放棄重來；登入確認送出後不能中斷，免得同一次登入被送兩遍
+      try { const r = await rawFetch(input, ac ? { ...init, signal: ac.signal } : init); if (isConf && r.ok) { conf = await r.text(); return again(); } return r; }
+      catch (e) { net.last = url.split('?')[0].split(/[/:]/).pop(); if (Date.now() - t0 > 18000) throw e; if (net.busy) net.onRetry?.(); }
+      finally { clearTimeout(T); }
+      await new Promise(r => setTimeout(r, Math.min(400 * 2 ** i, 4000)));
+    }
+  };
   const app = FB.initializeApp(CONFIG, 'km-whiteboard'), auth = FB.getAuth(app), fs = FB.getFirestore(app); auth.languageCode = 'zh-TW';
   if (LOCAL && /[?&]emu/.test(location.search)) { FB.connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(fs, 'localhost', 8080); }
   // 這台裝置上次登入的是誰：不同帳號的暫存分開放
@@ -20,8 +33,19 @@ window.LYWEB = (() => {
   const provider = () => { const p = new FB.GoogleAuthProvider(); p.addScope(SCOPE); if (user?.email) p.setCustomParameters({ login_hint: user.email }); return p; };
   const keepTok = r => { const a = FB.GoogleAuthProvider.credentialFromResult(r)?.accessToken; if (a) { tok = { a, u: r.user.uid, e: Date.now() + 55 * 6e4 }; store(sessionStorage, 'lyweb.drive', tok); } };
   const okTok = () => tok && tok.u === user?.uid && tok.e > Date.now() ? tok.a : null;
-  async function signIn() { hold = true; try { const r = await FB.signInWithPopup(auth, provider()); user = r.user; keepTok(r); } finally { hold = false; settle(); } }
-  async function linkDrive() { if (!user) return signIn(); keepTok(await FB.reauthenticateWithPopup(user, provider())); }
+  // 登入結果是由網頁裡一個隱藏的 Google 小框傳回來的。小框還沒載完就開登入視窗，結果會傳丟，所以先等它準備好
+  const EMU = LOCAL && /[?&]emu/.test(location.search), rsv = auth._popupRedirectResolver; let boxOK = null;
+  addEventListener('message', e => { if (e.origin === 'https://' + CONFIG.authDomain && !net.box) { net.box = true; boxOK?.(); } });
+  const warm = () => { try { rsv._initialize(auth).catch(() => { }); } catch { } };
+  async function boxReady() {
+    if (EMU || net.box || !rsv?._initialize) return; warm(); net.onWait?.();
+    await Promise.race([new Promise(r => boxOK = r), new Promise(r => setTimeout(r, 20000))]);
+    if (!net.box) { net.last = 'iframe'; try { delete rsv.eventManagers[auth._key()]; document.querySelectorAll(`iframe[src^="https://${CONFIG.authDomain}/"]`).forEach(f => f.remove()); } catch { } throw Object.assign(new Error('iframe'), { code: 'auth/network-request-failed' }); }
+    if (navigator.userActivation && !navigator.userActivation.isActive) throw Object.assign(new Error('tap'), { code: 'km/tap-again' }); // 等太久，瀏覽器不讓網頁自己開視窗，要再按一下
+  }
+  async function signIn() { hold = net.busy = true; try { await boxReady(); const r = await FB.signInWithPopup(auth, provider()); user = r.user; keepTok(r); } finally { hold = net.busy = false; settle(); } }
+  async function linkDrive() { if (!user) return signIn(); net.busy = true; try { await boxReady(); keepTok(await FB.reauthenticateWithPopup(user, provider())); } finally { net.busy = false; } }
+  if (!EMU) ready.then(u => { if (!u) { warm(); window.fetch(PROJ + 'key=' + CONFIG.apiKey).catch(() => { }); } }); // 先把登入要用的東西拿好，按下去就少連幾次
   async function signOut() { store(sessionStorage, 'lyweb.drive', null); tok = null; await FB.signOut(auth); }
 
   // ── Firestore：路徑一律加上 whiteboards/{uid}/。內容存成一個 JSON 字串（Firestore 不收巢狀陣列，筆畫與表格會用到） ──
@@ -83,7 +107,7 @@ window.LYWEB = (() => {
   if ('serviceWorker' in navigator && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => { });
   // Android「分享」到這個 App 的網址
   const q = new URLSearchParams(location.search), shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (shared) history.replaceState(null, '', location.pathname);
-  return {
+  return { net,
     version: VERSION, ns, old, oldDone: () => store(localStorage, 'lyweb.uid', null), hasBoard: async id => (await FB.getDoc(FB.doc(fs, root('boards/' + id)))).exists(), ready, get user() { return user; }, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
     get canInstall() { return !!bip; }, async install() { const e = bip; if (!e) return; bip = null; e.prompt(); await e.userChoice; }, standalone: matchMedia('(display-mode:standalone)').matches,
     _test: LOCAL ? { auth, FB, fs, token: a => { tok = { a, u: user.uid, e: Date.now() + 36e5 }; } } : undefined,
