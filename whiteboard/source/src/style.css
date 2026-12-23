@@ -159,7 +159,12 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .dbt td{padding:6px 10px;border-bottom:1px solid var(--line);max-width:260px;vertical-align:top;line-height:1.4}
 .dbt td.t{font-weight:700;min-width:150px}
 .dbt tr.rw{cursor:pointer}
-@media (hover:hover){.dbt tr.rw:hover td{background:var(--panel2)}.kc:hover{border-color:var(--ink2)}}
+.bx{display:inline-grid;place-items:center;width:17px;height:17px;border:2px solid var(--ink2);border-radius:4px;vertical-align:-3px} .bx.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)} .bx svg{width:12px;height:12px;stroke-width:4}
+.np{margin:0;padding:8px 12px;font-size:14px;line-height:1.5} .np>div{display:grid;grid-template-columns:minmax(84px,30%) 1fr;gap:10px;padding:3px 0} .np dt{color:var(--ink2);display:flex;gap:5px;min-width:0} .np dt span{min-width:0;overflow-wrap:anywhere;line-height:1.35;padding-top:1px} .np dt svg{width:14px;height:14px;flex:none;margin-top:4px} .np dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--ink)} .np i{font-style:normal;color:var(--ink2);opacity:.75}
+.card .pg{background:var(--panel)} .doc.cut{border-top:1px solid var(--line);margin:0 12px;padding:8px 0 14px} .dim{color:var(--ink2)} hr.ln{border:0;border-top:1px solid var(--line);margin:12px 0}
+.rec{border-bottom:1px solid var(--line);padding:9px 0 3px;cursor:pointer;background:var(--panel)} .rec>b{display:block;padding:0 12px;font-size:15px;line-height:1.35;overflow-wrap:anywhere} .rec .np{padding:3px 12px 5px;font-size:13.5px}
+.bd>.np,.bd .rec .np,.bd div>.np{font-size:15px}
+@media (hover:hover){.rec:hover{background:var(--panel2)}.dbt tr.rw:hover td{background:var(--panel2)}.kc:hover{border-color:var(--ink2)}}
 .pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:13px;line-height:1.5;margin:1px 3px 1px 0;color:#1c211e;background:var(--bg,#d5dbd8);white-space:nowrap}
 .kb{display:flex;gap:10px;padding:10px;align-items:flex-start;min-width:max-content}
 .kcol{width:200px;background:var(--panel2);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:7px}
