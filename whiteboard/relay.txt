@@ -1,0 +1,107 @@
+/**
+ * KM 領域白板 ─ Notion 轉接站（Google Apps Script）
+ *
+ *   白板（瀏覽器） ──你的 Google 登入──▶ 這支程式 ──Notion 金鑰──▶ Notion
+ *
+ * ・只准「讀」：下面 READ 名單以外的動作一律拒絕，不會改到你的 Notion。
+ * ・順便幫一般網頁抓封面圖和標題（cover），只看公開的網頁，不會帶你的登入。
+ * ・只認你：每次都向 Google 查證登入的人，不是這支程式的主人就不回答。
+ * ・Notion 金鑰存在這個專案的 Script Properties（指令碼屬性），不會傳回白板。
+ *
+ * 部署：Deploy（部署）→ New deployment（新增部署作業）→ Web app（網頁應用程式）
+ *       Execute as（執行身分）＝ Me（我）
+ *       Who has access（誰可以存取）＝ Anyone（所有人）
+ */
+const RELAY = 1;
+const APP_KEY = 'AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA'; // 白板登入系統的公開代號，本來就寫在網頁裡，不是密碼
+const ID = '[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}';
+const READ = {
+  get: ['users/me', `pages/${ID}`, `pages/${ID}/markdown`, `databases/${ID}`, `data_sources/${ID}`, 'views', `views/${ID}`],
+  post: [`data_sources/${ID}/query`, `views/${ID}/queries`], // 這兩個是「查詢」，不會改資料
+};
+const QUERY = ['database_id', 'data_source_id', 'page_size', 'start_cursor', 'markdown_version'];
+
+/** 用瀏覽器直接打開網址時，看得到轉接站有沒有上線 */
+function doGet() {
+  const has = !!PropertiesService.getScriptProperties().getProperty('NOTION_TOKEN');
+  return ContentService.createTextOutput(`KM 領域白板的 Notion 轉接站已經上線。\nNotion 金鑰：${has ? '已經存好' : '還沒存'}\n\n請把這一頁的網址貼回白板：選單 → 設定 → Notion 自動更新。`);
+}
+
+function doPost(e) {
+  let o;
+  try { o = { ok: true, relay: RELAY, ...answer(JSON.parse(e.postData.contents)) }; }
+  catch (x) { o = { ok: false, relay: RELAY, code: x.code || (/too many times|quota/i.test(x.message) ? 'quota' : /permission|authoriz/i.test(x.message) ? 'scope' : 'crash'), message: String(x.message || x).slice(0, 200) }; }
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+const stop = (code, message) => { throw Object.assign(new Error(message || code), { code }); };
+
+function answer(q) {
+  checkUser(q.t);
+  const P = PropertiesService.getScriptProperties();
+  if (q.op === 'key') { // 白板把金鑰送來這裡存，存之前先試一次
+    const k = String(q.key || '').trim(); if (!/^(ntn_|secret_)[\w-]{20,}$/.test(k)) stop('badkey');
+    const r = notion([{ p: 'users/me' }], k)[0]; if (r.s !== 200) stop('badkey', r.m);
+    P.setProperty('NOTION_TOKEN', k); return { key: true, space: space(r.b) };
+  }
+  if (q.op === 'forget') { P.deleteProperty('NOTION_TOKEN'); return { key: false }; }
+  if (q.op === 'cover') return cover(String(q.url || ''));
+  const key = P.getProperty('NOTION_TOKEN');
+  if (q.op === 'hello') { if (!key) return { key: false }; const r = notion([{ p: 'users/me' }], key.trim())[0]; return { key: r.s === 200, space: space(r.b), s: r.s }; }
+  if (!key) stop('nokey');
+  if (!Array.isArray(q.calls) || q.calls.length > 40) stop('bad');
+  return { r: notion(q.calls, key.trim()) };
+}
+const space = b => (b && b.bot && b.bot.workspace_name) || '';
+
+/** 只讓這支程式的主人使用。要多加一個 Google 帳號，就在 Script Properties 新增 EMAIL */
+function checkUser(token) {
+  if (typeof token !== 'string' || token.length < 20 || token.length > 5000) stop('login');
+  const C = CacheService.getScriptCache(), k = 'u' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
+  if (C.get(k)) return;
+  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + APP_KEY, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: token }), muteHttpExceptions: true });
+  const u = r.getResponseCode() === 200 && (JSON.parse(r.getContentText()).users || [])[0];
+  if (!u || !u.email || !u.emailVerified) stop('login');
+  const more = PropertiesService.getScriptProperties().getProperty('EMAIL') || '';
+  const ok = [Session.getEffectiveUser().getEmail(), ...more.split(/[\s,;]+/)].filter(Boolean).map(x => x.toLowerCase());
+  if (!ok.includes(u.email.toLowerCase())) stop('notyou');
+  C.put(k, '1', 600);
+}
+
+/** 一次問好幾個問題；Notion 說太快就等一下再問 */
+function notion(calls, key) {
+  const out = [], t0 = Date.now(); let left = [], wait = 0;
+  calls.forEach((c, i) => { const m = c.b ? 'post' : 'get'; READ[m].some(r => new RegExp(`^${r}$`, 'i').test(c.p)) ? left.push(i) : out[i] = { s: 0, c: 'not_allowed' }; });
+  for (let n = 0; left.length; n++) {
+    if (Date.now() - t0 > 45000) { left.forEach(i => out[i] = { s: 429, c: 'rate_limited' }); break; }
+    if (wait) Utilities.sleep(wait); wait = 0;
+    const now = left.splice(0, 10), again = [];
+    const R = UrlFetchApp.fetchAll(now.map(i => {
+      const c = calls[i], s = Object.entries(c.q || {}).filter(([k, v]) => QUERY.includes(k) && /^[\w-]{1,200}$/.test(v)).map(([k, v]) => k + '=' + v).join('&');
+      return { url: 'https://api.notion.com/v1/' + c.p + (s ? '?' + s : ''), method: c.b ? 'post' : 'get', headers: { Authorization: 'Bearer ' + key, 'Notion-Version': '2026-03-11' }, muteHttpExceptions: true, ...(c.b ? { contentType: 'application/json', payload: JSON.stringify(c.b) } : {}) };
+    }));
+    R.forEach((r, k) => {
+      const s = r.getResponseCode(), i = now[k]; let b = null; try { b = JSON.parse(r.getContentText()); } catch (x) { }
+      if ((s === 429 || s >= 500) && n < 6) { again.push(i); const h = r.getHeaders(), a = +(h['Retry-After'] || h['retry-after'] || 0); wait = Math.max(wait, Math.min(8000, a * 1000 || 700 * (n + 1))); return; }
+      out[i] = s === 200 ? { s, b } : { s, c: (b && b.code) || '', m: String((b && b.message) || '').slice(0, 200) };
+    });
+    left = again.concat(left);
+  }
+  return out;
+}
+
+/** 公開網頁的標題、簡介、封面圖（網頁自己寫給別人分享用的 og:image；Canva 走官方的 oEmbed） */
+function cover(url) {
+  if (!/^https:\/\/[^\s/@]+\.[a-z]{2,}(\/|$)/i.test(url)) stop('bad');
+  const get = u => { try { const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true }); return r.getResponseCode() === 200 ? r : null; } catch (x) { if (/too many times|quota/i.test(x.message)) throw x; return null; } };
+  const abs = u => /^https:\/\//.test(u) ? u : /^\/\//.test(u) ? 'https:' + u : /^\//.test(u) ? url.match(/^https:\/\/[^/]+/)[0] + u : '';
+  const un = t => String(t || '').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[n])).trim();
+  let title = '', text = '', pic = '';
+  if (/^https:\/\/(www\.)?canva\.com\/design\//.test(url)) { const r = get('https://www.canva.com/_oembed?url=' + encodeURIComponent(url)); if (r) try { const j = JSON.parse(r.getContentText()); title = j.title || ''; pic = j.thumbnail_url || ''; } catch (x) { } } else {
+    const r = get(url); if (!r) return { cover: null }; const h = r.getContentText().slice(0, 400000), M = {};
+    for (const t of h.match(/<meta\s[^>]*>/gi) || []) { const k = (t.match(/\b(?:property|name)\s*=\s*["']?([\w:.-]+)/i) || [])[1], v = t.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i); if (k && v && !M[k.toLowerCase()]) M[k.toLowerCase()] = un(v[1] || v[2]); }
+    title = M['og:title'] || M['twitter:title'] || un((h.match(/<title[^>]*>([^<]*)/i) || [])[1]); text = M['og:description'] || M.description || ''; pic = M['og:image:secure_url'] || M['og:image'] || M['twitter:image'] || '';
+  }
+  const g = pic && abs(pic) ? get(abs(pic)) : null, b = g && g.getBlob(), type = b ? String(b.getContentType() || '') : '';
+  const img = b && /^image\/(png|jpe?g|webp|gif)/.test(type) && b.getBytes().length < 4e6 ? `data:${type.split(';')[0]};base64,` + Utilities.base64Encode(b.getBytes()) : null;
+  return { cover: { title: title.slice(0, 200), text: text.slice(0, 400), img } };
+}

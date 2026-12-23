@@ -13,6 +13,7 @@
 | `index.html`、`app.js`、`sw.js` | 網站實際使用的檔案（由 build.sh 產生，不要直接改） |
 | `source/src` | 白板程式 |
 | `source/web` | 線上版專用：Google 登入、Firestore 同步、雲端硬碟上傳、離線與安裝 |
+| `relay.txt` | Notion 轉接站的程式，貼進自己的 Google Apps Script 用（由 `source/web/relay.txt` 產生） |
 | `vendor` | Firebase SDK、PDF.js |
 
 ## 更新
@@ -32,6 +33,18 @@
 - Authentication → Settings → Authorized domains 要有 `kamaje122.github.io`
 - Firestore Database 的 Rules 貼上 `source/web/firestore.rules`，只允許本人讀寫
 - Google Cloud 要啟用 Google Drive API
+
+## Notion 自動更新（轉接站）
+
+```
+白板 ──(Google 登入證明)──► 自己的 Apps Script ──(Notion 金鑰)──► Notion
+     ◄──── 欄位、內文 ─────                    ◄── 只讀，不能寫 ──
+```
+
+- 設定步驟在程式裡：☰ → 設定 → Notion 自動更新
+- 金鑰只存在使用者自己的 Apps Script「指令碼屬性」，不在網頁、Firestore 或這個儲存庫
+- 每次請求都會向 Google 核對登入證明，只有轉接站主人的帳號能用
+- 只放行固定幾個讀取用的 Notion 網址，其他一律拒絕
 
 ## 使用的開放原始碼
 

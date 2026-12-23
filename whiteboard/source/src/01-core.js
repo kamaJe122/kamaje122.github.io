@@ -163,8 +163,8 @@ function applyRemote(docs, cached) {
   if (S.needFit && S.items.size) { S.needFit = false; fitAll(0); }
 }
 function subItems() {
-  Sync.unItems?.(); Sync.unItems = null; if (!Sync.db) return; const bid = S.bid;
-  Sync.unItems = Sync.db.collection(`boards/${bid}/items`).onSnapshot(s => { if (S.bid === bid) { applyRemote(s.docs, s.metadata.fromCache); S.loaded = true; hello(); } }, e => { Sync.err = e.code; setSync(); });
+  Sync.unItems?.(); Sync.unItems = null; Sync.live = false; if (!Sync.db) return; const bid = S.bid;
+  Sync.unItems = Sync.db.collection(`boards/${bid}/items`).onSnapshot(s => { if (S.bid === bid) { applyRemote(s.docs, s.metadata.fromCache); Sync.live = !s.metadata.fromCache; S.loaded = true; hello(); } }, e => { Sync.err = e.code; setSync(); });
 }
 async function startSync() {
   const db = await cap('db'); if (!db) { S.noDb = S.loaded = true; hello(); setSync(); return; }
@@ -183,7 +183,7 @@ async function startSync() {
     else if (!S.boards.has(S.bid)) openBoard((real[0] || newBoard('我的白板', true)).id);
     ui();
   }, e => { Sync.err = e.code; setSync(); if (WEB) webSyncErr(e); });
-  db.doc('meta/settings').onSnapshot(s => { if (s.exists) S.settings = { ...s.data() }; }, () => { });
+  db.doc('meta/settings').onSnapshot(s => { if (s.exists) S.settings = { ...s.data() }; if (WEB) WEB.relay.wake(); }, () => { });
   subItems(); flush();
 }
 function newBoard(name, tmp, parent) { const b = { id: tmp ? 'main' : uid(), name, parent: parent || null, bg: 'dots', u: Date.now() }; S.boards.set(b.id, b); if (tmp) b.tmp = true; else saveBoard(b); return b; }
