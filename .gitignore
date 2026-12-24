@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 金鑰與密碼，不要上傳
+.env
+.env.*
+!.env.example
