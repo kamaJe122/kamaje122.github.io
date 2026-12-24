@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.groupalarm",
+      "sha256_cert_fingerprints": ["1D:A6:F8:43:1E:C2:5B:B1:CF:88:7C:4B:A7:85:4F:67:67:F4:C7:98:16:42:89:E5:77:1C:6D:8B:AF:E7:CC:74"]
+    }
+  }
+]

@@ -1,0 +1,2 @@
+# GitHub Pages 預設不公開「.」開頭的資料夾；Android 要讀 .well-known/assetlinks.json 才能直接用 App 開鬧鐘連結
+include: [".well-known"]
