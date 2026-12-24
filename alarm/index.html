@@ -39,7 +39,10 @@
     const raw = [location.search.slice(1), location.hash.slice(1)].filter(Boolean).join('&');
     const p = new URLSearchParams(raw);
     const $ = id => document.getElementById(id);
-    const ok = p.has('time') || p.has('text');
+    const timer = /^\d+$/.test(p.get('timer') || '') && p.get('timer');
+    const ok = p.has('time') || p.has('text') || timer;
+    document.title = `${timer ? '計時器' : '新增鬧鐘'}・Kama Alarm`;
+    $('title').textContent = timer ? '計時器' : '新增鬧鐘';
     $('card').hidden = $('open').hidden = !ok;
     if (!ok) {
       $('note').textContent = '這是 Kama Alarm 的「新增鬧鐘」連結頁。連結裡沒有鬧鐘內容，請在 App 的 設定 →「讓其他 AI 幫我設鬧鐘」複製說明給你的 AI。';
@@ -47,9 +50,9 @@
     }
     const days = { daily:'每天', everyday:'每天', weekday:'平日', weekdays:'平日', weekend:'週末', weekends:'週末', mon:'週一', tue:'週二', wed:'週三', thu:'週四', fri:'週五', sat:'週六', sun:'週日' };
     const list = s => s.split(',').filter(Boolean).join('、');
-    $('time').textContent = p.get('time') || '';
-    $('label').textContent = p.get('label') || p.get('text') || '鬧鐘';
-    $('sub').textContent = [
+    $('time').textContent = timer ? `${timer} 分鐘` : (p.get('time') || '');
+    $('label').textContent = p.get('label') || p.get('text') || (timer ? '' : '鬧鐘');
+    $('sub').textContent = timer ? '在 App 確認後開始倒數' : [
       p.get('days') ? p.get('days').split(',').map(d => days[d.trim().toLowerCase()] || d).join('、') : (p.get('date') || '只響一次'),
       p.get('before') && `提前 ${list(p.get('before'))} 分先響`,
       p.get('after') && `${list(p.get('after'))} 分後再響`,
@@ -59,7 +62,7 @@
     const q = [...p].map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
     $('open').href = `intent://add?${q}#Intent;scheme=kamaalarm;package=com.example.groupalarm;end`;
     $('note').textContent = /Android/i.test(navigator.userAgent)
-      ? '按下後 App 會再讓你確認一次才新增。沒有反應？請先更新 Kama Alarm。'
+      ? '按下後 App 會再讓你確認一次。沒有反應？請先更新 Kama Alarm。'
       : '請在裝有 Kama Alarm 的 Android 手機上打開這個連結。';
   }
   addEventListener('hashchange', show);
