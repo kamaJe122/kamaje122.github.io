@@ -16,6 +16,16 @@
 | `relay.txt` | Notion 轉接站的程式，貼進自己的 Google Apps Script 用（由 `source/web/relay.txt` 產生） |
 | `vendor` | Firebase SDK、PDF.js |
 
+## 資料放哪裡（Firestore，`whiteboards/{自己的 uid}/` 底下）
+
+| 路徑 | 內容 |
+|---|---|
+| `boards/{板}`、`boards/{板}/items/{物件}` | 白板和上面的東西 |
+| `bin/{板}_{物件}` | 最近刪除，30 天後自動清掉 |
+| `meta/recent` | 最近打開 |
+
+外觀（淺色、深色、字體大小）和打到一半的字只存在那台裝置。
+
 ## 更新
 
 1. 改 `source/` 裡的檔案

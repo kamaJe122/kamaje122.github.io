@@ -9,22 +9,30 @@ function startEdit(id, path, end) {
   const it = get(id); if (!it || it.lk) return; path ||= EDP[it.t]; if (!path) return; stopEdit(); now();
   if (it.t === 'conn') { Edit.id = id; drawEdges(); }
   const host = it.t === 'conn' ? labels.get(id) : els.get(id), ed = host && $(`[data-ed="${path}"]`, host); if (!ed) { Edit.id = null; return; }
-  Object.assign(Edit, { id, path, ed }); if (!S.sel.has(id)) { S.sel.clear(); S.sel.add(id); }
+  Object.assign(Edit, { id, path, ed, org: getPath(it, path), live: false }); if (!S.sel.has(id)) { S.sel.clear(); S.sel.add(id); }
   ed.contentEditable = 'plaintext-only'; if (ed.contentEditable !== 'plaintext-only') ed.contentEditable = 'true'; ed.classList.add('on'); ed.focus({ preventScroll: true });
   const r = document.createRange(); r.selectNodeContents(ed); if (end) r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); selDraw();
 }
+/** 邊打邊存：停一下就存；要離開網頁時另外記一份在這台裝置，下次打開會補回來 */
+const edText = ed => ed.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, ''); let liveT = 0;
+function liveSave(leaving) {
+  clearTimeout(liveT); const { id, path, ed } = Edit, it = id && ed && get(id); if (!it || txn) return; const v = edText(ed); if (leaving && v !== (Edit.org || '')) LS.set('draft', { b: S.bid, id, path, v, u: Date.now() });
+  if (v === (getPath(it, path) || '')) return; Edit.live = true; raw(id, { ...withPath(it, path.split('.'), v), u: Date.now() }); persist([id]);
+}
+function draftBack() { const d = LS.get('draft'), it = d && d.b === S.bid && get(d.id); if (d) LS.set('draft', null); if (!it || it.u > d.u || (getPath(it, d.path) || '') === d.v) return; try { raw(d.id, { ...withPath(it, d.path.split('.'), d.v), u: Date.now() }); persist([d.id]); } catch { /* 清單或表格的那一格已經不在了 */ } }
+addEventListener('pagehide', () => liveSave(true)); document.addEventListener('visibilitychange', () => document.hidden && liveSave(true));
 function stopEdit(cancel) {
-  const { id, path, ed } = Edit; if (!id) return; Edit.id = Edit.ed = null; const it = get(id); const v = ed.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, ''); ed.contentEditable = 'false'; ed.classList.remove('on'); ed.blur(); getSelection()?.removeAllRanges();
+  clearTimeout(liveT); const { id, path, ed, org, live } = Edit; if (!id) return; const v = edText(ed); Edit.id = Edit.ed = null; Edit.live = false; let it = get(id); if (it && live) { raw(id, { ...withPath(it, path.split('.'), org), u: Date.now() }); it = get(id); } /* 先退回打字前，整段打字才會是「復原」的一步 */ ed.contentEditable = 'false'; ed.classList.remove('on'); ed.blur(); getSelection()?.removeAllRanges();
   const e = els.get(id); if (e) e._it = null; touched.add(id);
   if (it && !cancel && v !== (getPath(it, path) || '')) act(() => {
     if (it.t === 'text' && !v.trim()) return del(id); setPath(id, path, v); now();
     if (it.t === 'note' && !it.fs) { const d = $('.ed', els.get(id) || stage); if (d && els.get(id)?._on && d.scrollHeight > it.h - 26) upd(id, { h: Math.ceil(d.scrollHeight + 32) }); }
     if (it.t === 'mind' || inTree(it)) { const r = rootOf(id); if (r && !r.free) layoutTree(r.id); }
-  }); else if (it?.t === 'text' && !it.tx) act(() => del(id));
+  }); else if (it?.t === 'text' && !it.tx) act(() => del(id)); else if (it && live) persist([id]);
   selDraw();
 }
 stage.addEventListener('focusout', e => { if (e.target === Edit.ed) setTimeout(() => { if (Edit.ed && document.activeElement !== Edit.ed) stopEdit(); }, 0); });
-stage.addEventListener('input', e => { const it = Edit.id && get(Edit.id); if (it?.t === 'note') fitNote(it, Edit.ed); });
+stage.addEventListener('input', e => { const it = Edit.id && get(Edit.id); if (it?.t === 'note') fitNote(it, Edit.ed); clearTimeout(liveT); liveT = setTimeout(liveSave, 400); });
 stage.addEventListener('keydown', e => {
   if (!Edit.id || e.isComposing || e.keyCode === 229) return; const { id, path } = Edit, it = get(id); e.stopPropagation(); if (!it) return;
   if (e.key === 'Escape') { e.preventDefault(); stopEdit(); stage.focus(); return; }
@@ -52,10 +60,10 @@ stage.addEventListener('pointerdown', e => {
   const touches = [...ptrs.values()].filter(p => p.k === 'touch');
   if (touches.length === 2) { op?.cancel?.(); op = opPinch(); return; } if (ptrs.size > 1) return;
   stage.focus({ preventScroll: true }); op = pickOp(e); if (op?.grab) try { stage.setPointerCapture(e.pointerId); } catch { }
-  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); ctxMenu(e.clientX, e.clientY, idAt(e.target) || labAt(e.target)); const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
+  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); const id = idAt(e.target) || labAt(e.target), it = get(id); ctxMenu(e.clientX, e.clientY, id); if (it && !it.lk && it.t !== 'conn' && S.tool === 'select' && !S.present) { op = opLift(e); const q = ptrs.get(e.pointerId); if (q) q.lift = true; } const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
 });
 addEventListener('pointermove', e => {
-  const p = ptrs.get(e.pointerId); if (!p) { hoverMove(e); return; } const far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === 'mouse' ? 3 : 8);
+  const p = ptrs.get(e.pointerId); if (!p) { hoverMove(e); return; } const far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === 'mouse' ? 3 : p.lift ? 14 : 8);
   if (op?.pinch) { p.x = e.clientX; p.y = e.clientY; op.move(); return; }
   if (!moved && far) { moved = true; clearTimeout(lpT); if (op && !op.grab) try { stage.setPointerCapture(e.pointerId); } catch { } }
   if (op && (moved || op.grab)) op.move?.(e); hoverMove(e);
@@ -92,10 +100,11 @@ function pickOp(e) {
   if (T === 'text') return { tap() { setTool('select'); const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); } };
   if (T === 'note' || T === 'shape' || T === 'section') return opBox(T, p);
   const kc = e.target.closest?.('.lkb [data-kc]'); if (kc && S.sel.has(id)) return opKanban(e, id, kc);
-  const lab = get(labAt(e.target)); if (lab && !lab.lk && T === 'select') return opSec(e, lab.id, () => select([]));
+  const lab = get(labAt(e.target)); if (lab && !lab.lk && T === 'select') return e.pointerType === 'touch' && !S.sel.has(lab.id) ? opSlide(e, () => select([])) : opSec(e, lab.id, () => select([]));
   // 已選取的領域：電腦按住空白處、手機按住裡面任何地方（整塊看得見時）都能搬；比畫面大時手指滑動仍是移動畫面
   const tch = e.pointerType === 'touch', own = T === 'select' && !e.shiftKey && S.sel.size === 1 && get([...S.sel][0]), grab = own?.t === 'section' && !own.lk && it?.id !== own.id && (!tch || own.w * S.cam.z <= innerWidth && own.h * S.cam.z <= innerHeight) && (() => { let s = it || sectionAt(p); while (s && s.id !== own.id) s = get(s.p); return !!s; })();
-  if (it && !it.lk) return grab && tch ? opSec(e, own.id, v => opPress(e, it).tap(v)) : opPress(e, it);
+  // 手機：沒選起來的東西，滑過去只移動畫面，不會被拖走。選起來之後（比畫面大的除外）或長按，才拖得動
+  if (it && !it.lk) { const press = opPress(e, it); return grab && tch ? opSec(e, own.id, v => press.tap(v)) : tch && (!S.sel.has(id) || it.t !== 'section' && (it.w * S.cam.z > innerWidth || it.h * S.cam.z > innerHeight)) ? opSlide(e, v => press.tap(v)) : press; }
   if (it?.lk) return e.pointerType === 'touch' ? opPan(e, () => select([id])) : { ...opMarquee(e, p), tap: () => select([id], e.shiftKey) };
   const empty = v => { const s = sectionAt(p), t = Date.now(); if (t - lastTap.t < 380 && lastTap.id === '_' && Math.hypot(lastTap.x - v.clientX, lastTap.y - v.clientY) < 24) { lastTap.t = 0; const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); return; } lastTap = { id: '_', t, x: v.clientX, y: v.clientY }; if (s && !v.shiftKey) { select([s.id]); if (!s.lk) secHint(); } else if (!v.shiftKey) select([]); };
   if (grab) return opSec(e, own.id, empty);
@@ -115,6 +124,10 @@ function opPress(e, it) {
     },
   };
 }
+/** 手指滑過還沒選起來的東西：移動畫面。第一次會說明怎麼搬東西 */
+function opSlide(e, tap) { const o = opPan(e, tap); return { ...o, up() { o.up(); if (!LS.get('slidehint')) { LS.set('slidehint', 1); toast('滑動是移動畫面。想搬東西：長按不放再拖，或先點一下選起來。', null, 8000); } } }; }
+/** 長按之後不放手繼續拖：收起選單，搬動選起來的東西 */
+function opLift(e) { let d = null; return { move(v) { if (!d) { closeMenu(); d = opDrag(e); } d.move(v); }, up(v) { d?.up(v); }, cancel() { d?.cancel(); }, tap() { } }; }
 /** 按住領域拖曳：整塊連同裡面的東西一起走；只點一下就做 tap */
 function opSec(e, id, tap) { let d = null; return { move(v) { if (!d) { if (!(S.sel.size === 1 && S.sel.has(id))) select([id]); d = opDrag(e, v.altKey); } d.move(v); }, up(v) { d?.up(v); }, cancel() { d?.cancel(); }, tap }; }
 /** 從工具列的「移動」按鈕開始拖領域 */
@@ -272,8 +285,14 @@ document.addEventListener('paste', e => {
   if (clip && txt === clip.txt) { const b = union(clip.map(i => i.t === 'conn' ? null : box(i)).filter(Boolean)); if (!b) return; act(() => { const m = cloneRaw(clip, p.x - b.x - b.w / 2, p.y - b.y - b.h / 2); computeVis(); for (const n of m.values()) { const it = get(n); if (!it.p) setP(n, sectionAt(center(itemBox(it)), new Set(m.values()))?.id); } S.sel = new Set(m.values()); }); selDraw(); return; }
   if (txt) addText(txt, p);
 });
-const URLRE = /https?:\/\/[^\s<>"'，。、）】」]+/g;
-function addText(txt, p) { const urls = txt.match(URLRE) || [], rest = txt.replace(URLRE, '').trim(); if (urls.length && rest.length < 4 * urls.length + 8) return addLinks([...new Set(urls)], p); const it = addItem({ t: 'text', tx: txt.slice(0, 20000), w: 300, h: 40, x: p.x - 150, y: p.y - 20, ...(txt.length > 60 ? { aw: false, w: 420, fs: 17 } : 0) }); select([it.id]); }
+const URLRE = /https?:\/\/[^\s<>"'，。、；！？（）《》〈〉「」『』【】]+/g;
+const urlsOf = s => (s.match(URLRE) || []).map(u => u.replace(/[.,;:!?]+$/, ''));
+/** 「名稱：網址」就當卡片名稱；其他文字留在卡片旁邊。只有編號、項目符號或空白時不算文字 */
+function splitText(txt) {
+  const names = {}, rest = []; for (const l of txt.split('\n')) { const u = urlsOf(l); if (!u.length) { rest.push(l.trimEnd()); continue; } const m = u.length === 1 && l.trim().endsWith(u[0]) && l.slice(0, l.indexOf(u[0])).match(/^[\s\-•*·●▪️\d.、)]*(\S.{0,38}?)\s*[：:]\s*$/u); if (m) names[u[0]] = m[1]; else { let s = l; for (const x of u) s = s.replace(x, ' '); rest.push(s.replace(/[ \t]{2,}/g, ' ').trim()); } }
+  const note = rest.join('\n').replace(/\n{3,}/g, '\n\n').trim(); return { urls: [...new Set(urlsOf(txt))], names, note: /[\p{L}\p{Emoji_Presentation}]/u.test(note) ? note.slice(0, 20000) : '' };
+}
+function addText(txt, p) { const T = splitText(txt); if (T.urls.length) return addLinks(T.urls, p, T); const it = addItem({ t: 'text', tx: txt.slice(0, 20000), w: 300, h: 40, x: p.x - 150, y: p.y - 20, ...(txt.length > 60 ? { aw: false, w: 420, fs: 17 } : 0) }); select([it.id]); }
 let dragN = 0; const hasDrop = e => [...(e.dataTransfer?.types || [])].some(t => t === 'Files' || t === 'text/uri-list' || t === 'text/plain');
 addEventListener('dragenter', e => { if (!hasDrop(e)) return; e.preventDefault(); dragN++; if ([...e.dataTransfer.types].includes('Files')) $('#dropz').hidden = false; });
 addEventListener('dragover', e => { if (hasDrop(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });

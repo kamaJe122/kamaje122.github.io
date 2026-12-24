@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 V=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' web/version.json)
 C=$(tr -d "\n" < web/firebase.json)
 A=$(sed -n 's/.*"authDomain": *"\([^"]*\)".*/\1/p' web/firebase.json)
-{ sed "s/__VERSION__/$V/;s#__FIREBASE__#$C#" web/platform.js; echo '{'; cat src/0*.js; echo "setTool('select'); boot();"; echo '}'; } > ../app.js
+{ sed "s/__VERSION__/$V/;s#__FIREBASE__#$C#" web/platform.js; echo '{'; cat src/00*.js src/01*.js src/02*.js src/03*.js src/04*.js src/05*.js src/06*.js src/09*.js src/07*.js src/08*.js; echo "setTool('select'); boot();"; echo '}'; } > ../app.js
 { sed "/<\/head>/,\$d;s/__VERSION__/$V/g;s/__AUTH__/$A/" web/head.html; echo '<style>'; cat src/style.css; echo '</style>'; cat src/body.html; echo "<script src=\"vendor/firebase.min.js?v=$V\"></script>"; echo "<script src=\"app.js?v=$V\"></script>"; echo '</body>'; echo '</html>'; } > ../index.html
 sed "s/__VERSION__/$V/g" web/sw.js > ../sw.js
 cp web/version.json web/manifest.webmanifest ..
