@@ -52,7 +52,7 @@ window.LYWEB = (() => {
   const root = p => `whiteboards/${user.uid}/${p}`, un = d => { try { return JSON.parse(d.j); } catch { return {}; } };
   const db = {
     doc: p => { const r = FB.doc(fs, root(p)); return { set: o => FB.setDoc(r, { u: o.u || Date.now(), j: JSON.stringify(o) }), delete: () => FB.deleteDoc(r), onSnapshot: (f, e) => FB.onSnapshot(r, s => f({ exists: s.exists(), data: () => s.exists() ? un(s.data()) : undefined }), e || (() => { })) }; },
-    collection: p => ({ onSnapshot: (f, e) => FB.onSnapshot(FB.collection(fs, root(p)), s => f({ docs: s.docs.map(d => ({ id: d.id, data: () => un(d.data()) })), metadata: { fromCache: s.metadata.fromCache } }), e || (() => { })) }),
+    collection: p => ({ onSnapshot: (f, e, all) => FB.onSnapshot(FB.collection(fs, root(p)), { includeMetadataChanges: !!all }, s => f({ docs: s.docs.map(d => ({ id: d.id, data: () => un(d.data()) })), metadata: { fromCache: s.metadata.fromCache } }), e || (() => { })) }),
   };
   // ── 圖片：存成 Firestore 文件（上限約 1 MB，太大就先縮） ──
   async function fit(b) {

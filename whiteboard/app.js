@@ -4,7 +4,7 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.2.0', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.3.0', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
@@ -52,7 +52,7 @@ window.LYWEB = (() => {
   const root = p => `whiteboards/${user.uid}/${p}`, un = d => { try { return JSON.parse(d.j); } catch { return {}; } };
   const db = {
     doc: p => { const r = FB.doc(fs, root(p)); return { set: o => FB.setDoc(r, { u: o.u || Date.now(), j: JSON.stringify(o) }), delete: () => FB.deleteDoc(r), onSnapshot: (f, e) => FB.onSnapshot(r, s => f({ exists: s.exists(), data: () => s.exists() ? un(s.data()) : undefined }), e || (() => { })) }; },
-    collection: p => ({ onSnapshot: (f, e) => FB.onSnapshot(FB.collection(fs, root(p)), s => f({ docs: s.docs.map(d => ({ id: d.id, data: () => un(d.data()) })), metadata: { fromCache: s.metadata.fromCache } }), e || (() => { })) }),
+    collection: p => ({ onSnapshot: (f, e, all) => FB.onSnapshot(FB.collection(fs, root(p)), { includeMetadataChanges: !!all }, s => f({ docs: s.docs.map(d => ({ id: d.id, data: () => un(d.data()) })), metadata: { fromCache: s.metadata.fromCache } }), e || (() => { })) }),
   };
   // ── 圖片：存成 Firestore 文件（上限約 1 MB，太大就先縮） ──
   async function fit(b) {
@@ -116,6 +116,13 @@ window.LYWEB = (() => {
 {
 // Icons: Lucide (ISC License, Copyright (c) Lucide Icons and Contributors)
 const ICONS = {
+"pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>",
+"pin-off": "<path d=\"M12 17v5\"/><path d=\"M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89\"/><path d=\"m2 2 20 20\"/><path d=\"M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11\"/>",
+"sun-moon": "<path d=\"M12 2v2\"/><path d=\"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715\"/><path d=\"M16 12a4 4 0 0 0-4-4\"/><path d=\"m19 5-1.256 1.256\"/><path d=\"M20 12h2\"/>",
+"archive-restore": "<path d=\"M12 13v8\"/><path d=\"M20 8v11a2 2 0 0 1-2 2h-2\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h2\"/><path d=\"m9 16 3-3 3 3\"/><rect x=\"2\" y=\"3\" width=\"20\" height=\"5\" rx=\"1\"/>",
+"a-large-small": "<path d=\"m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16\"/><path d=\"M15.697 14h5.606\"/><path d=\"m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16\"/><path d=\"M3.304 13h6.392\"/>",
+"square-plus": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>",
+"clipboard-paste": "<path d=\"M12 14h8\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v2.37\"/><path d=\"m17 17 3-3-3-3\"/><path d=\"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37\"/><rect x=\"8\" y=\"2\" width=\"8\" height=\"4\" rx=\"1\"/>",
 "mouse-pointer-2": "<path d=\"M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z\"/>",
 "hand": "<path d=\"M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2\"/><path d=\"M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2\"/><path d=\"M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8\"/><path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\"/>",
 "lasso": "<path d=\"M3.704 14.467a10 8 0 1 1 3.115 2.375\"/><path d=\"M7 22a5 5 0 0 1-2-3.994\"/><circle cx=\"5\" cy=\"16\" r=\"2\"/>",
@@ -276,6 +283,15 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(LSP + k); return v
 const savePrefs = () => LS.set('prefs', { pen: S.pen, hl: S.hl, shape: S.shape, shapeC: S.shapeC, noteC: S.noteC, secC: S.secC, conn: S.conn, snap: S.snap, gridSnap: S.gridSnap, sheet: S.sheet, penOnly: S.penOnly, smart: S.smart });
 Object.assign(S, LS.get('prefs', {}));
 
+// ───────── 外觀：淺色／深色、文字大小。每台裝置各自記，換帳號也不會跑掉 ─────────
+const LOOK = (() => { try { return JSON.parse(localStorage.getItem('lywb.look')) || {}; } catch { return {}; } })(); let hostTheme = document.documentElement.dataset.theme;
+function applyLook(p) {
+  if (p) { Object.assign(LOOK, p); try { localStorage.setItem('lywb.look', JSON.stringify(LOOK)); } catch { } }
+  const r = document.documentElement, t = LOOK.theme || hostTheme; if (t) { if (r.dataset.theme !== t) r.dataset.theme = t; } else delete r.dataset.theme;
+  r.style.setProperty('--fs', LOOK.fs || 1); const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches; $('meta[name="theme-color"]')?.setAttribute('content', dark ? '#11181a' : '#edf2ee');
+}
+applyLook(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => applyLook());
+
 // ───────── 這台裝置的資料庫（IndexedDB，打不開時改放記憶體） ─────────
 const mkIDB = name => {
   let dbp; const mem = {};
@@ -322,7 +338,7 @@ function begin() { if (!depth++) txn = new Map(); }
 function commit() {
   if (!depth || --depth) return;
   const ch = []; for (const [id, b] of txn) { const a = get(id) || null; if (a !== b) ch.push([id, b, a]); }
-  txn = null; if (!ch.length) return;
+  const nb = ch.nb = txn.nb; ch.re = txn.re; txn = null; if (!ch.length) return; if (!nb) Bin.add(ch.filter(c => !c[2]).map(c => c[1]));
   undoS.push(ch); if (undoS.length > 300) undoS.shift(); redoS.length = 0; persist(ch.map(c => c[0])); ui();
 }
 function rollback() { if (!txn) return; for (const [id, b] of txn) raw(id, b); txn = null; depth = 0; }
@@ -335,6 +351,7 @@ function quiet(id, patch) {
 function hist(from, to, i) {
   if (txn) return; const ch = from.pop(); if (!ch) return;
   for (const c of ch) { const t = c[i]; raw(c[0], t ? { ...t, u: Date.now() } : null); if (!t) S.sel.delete(c[0]); }
+  const gone = ch.filter(c => !c[i] && c[3 - i]).map(c => c[3 - i]), back = ch.filter(c => c[i] && !c[3 - i]).map(c => c[0]); if (from === redoS && !ch.nb || ch.re) Bin.add(gone); if (back.length) Bin.drop(back);
   to.push(ch); persist(ch.map(c => c[0])); ui();
 }
 const undo = () => { stopEdit(); hist(undoS, redoS, 1); }, redo = () => hist(redoS, undoS, 2);
@@ -354,6 +371,7 @@ function ensureBoard() {
 function saveBoard(b) { b.u = Date.now(); S.boards.set(b.id, b); IDB.set('boards', b.id, b); const k = boardKey(b.id); Sync.dirty.set(k, ++Sync.ver); IDB.set('dirty', k, 1); kick(); }
 let kickT; const kick = (ms = 500) => { clearTimeout(kickT); kickT = setTimeout(flush, ms); setSync(); };
 async function bodyOf(k) {
+  if (k.startsWith('bin/')) return (await IDB.get('items', k)) || null;
   const [, b, , id] = k.split('/');
   if (!id) { const o = S.boards.get(b); if (!o) return null; const { tmp, ...r } = o; return r; }
   return b === S.bid ? (get(id) || null) : (await IDB.get('items', k)) || null;
@@ -372,6 +390,7 @@ async function flush() {
         if (Sync.dirty.get(k) === v) { Sync.dirty.delete(k); IDB.del('dirty', k); }
         fails = 0; Sync.err = '';
       } catch (e) {
+        if (k.startsWith('bin/') && !/unavail|network|offline|deadline|permission|resource/.test(e?.code || '')) { Sync.dirty.delete(k); IDB.del('dirty', k); return; } // 「最近刪除」存不上雲端就只留在這台，不要卡住其他同步
         fails++; Sync.err = e?.code || 'error'; if (WEB) webSyncErr(e);
         if (e?.code === 'quota_exceeded' && fails === 1) toast('雲端同步空間滿了。新的內容先存在這台裝置，刪掉不用的白板後會自動補上。');
         await new Promise(r => setTimeout(r, Math.min(60000, 2000 * 2 ** Math.min(fails, 5))));
@@ -390,7 +409,7 @@ function applyRemote(docs, cached) {
   }
   if (!cached) for (const id of [...S.items.keys()]) { const k = itemKey(S.bid, id); if (!seen.has(id) && !Sync.dirty.has(k) && !txn?.has(id)) { if (Date.now() - get(id).u < 3000) { again = true; continue; } Preview.drop(id); raw(id, null); S.sel.delete(id); wr.push([k, undefined]); } }
   if (wr.length) { IDB.many('items', wr); ui(); } clearTimeout(applyRemote.t); if (again) applyRemote.t = setTimeout(() => S.bid === bid && applyRemote(docs, cached), 3200);
-  if (S.needFit && S.items.size) { S.needFit = false; fitAll(0); }
+  if (S.goto && get(S.goto)) { const g = S.goto; S.goto = null; S.needFit = false; flyTo([g], 0); select([g]); } else if (S.needFit && S.items.size) { S.needFit = false; fitAll(0); }
 }
 function subItems() {
   Sync.unItems?.(); Sync.unItems = null; Sync.live = false; if (!Sync.db) return; const bid = S.bid;
@@ -414,7 +433,7 @@ async function startSync() {
     ui();
   }, e => { Sync.err = e.code; setSync(); if (WEB) webSyncErr(e); });
   db.doc('meta/settings').onSnapshot(s => { if (s.exists) S.settings = { ...s.data() }; if (WEB) WEB.relay.wake(); }, () => { });
-  subItems(); flush();
+  Recent.sync(); Bin.clean(); subItems(); flush();
 }
 function newBoard(name, tmp, parent) { const b = { id: tmp ? 'main' : uid(), name, parent: parent || null, bg: 'dots', u: Date.now() }; S.boards.set(b.id, b); if (tmp) b.tmp = true; else saveBoard(b); return b; }
 async function openBoard(id, focus) {
@@ -425,7 +444,7 @@ async function openBoard(id, focus) {
   for (const [k, v] of await IDB.range('items', `boards/${id}/items/`)) { const i = k.split('/')[3]; S.items.set(i, v); touched.add(i); }
   if (S.bid !== id) return;
   structural = true; const c = LS.get('cam.' + id, null);
-  if (focus && get(focus)) flyTo([focus], 0); else if (c) S.cam = c; else if (S.items.size) fitAll(0); else { S.needFit = true; S.cam = { x: innerWidth / 2 - 480, y: innerHeight / 2 - 480, z: 1 }; }
+  S.goto = null; if (focus && get(focus)) { flyTo([focus], 0); select([focus]); } else if (focus) { S.goto = focus; if (c) S.cam = c; } else if (c) S.cam = c; else if (S.items.size) fitAll(0); else { S.needFit = true; S.cam = { x: innerWidth / 2 - 480, y: innerHeight / 2 - 480, z: 1 }; }
   camDirty = true; subItems(); hello(); ui(); wake(); roomJoin();
 }
 const saveCam = () => S.bid && LS.set('cam.' + S.bid, S.cam);
@@ -434,7 +453,7 @@ async function boot() {
   for (const [, b] of await IDB.range('boards', '')) S.boards.set(b.id, b);
   for (const [k] of await IDB.range('dirty', '')) Sync.dirty.set(k, ++Sync.ver);
   const last = LS.get('last'); if (!S.boards.size) newBoard('我的白板', true);
-  await openBoard(S.boards.has(last) ? last : [...S.boards.keys()][0]);
+  await openBoard(S.boards.has(last) ? last : [...S.boards.keys()][0]); draftBack();
   if (WEB) webReady();
   startSync();
 }
@@ -446,7 +465,7 @@ const cap = n => caps[n] ||= (async () => { try { return window.claude?.use ? aw
 
 // ───────── 提示、對話框、選單 ─────────
 function toast(msg, act, ms = 5200) {
-  const t = el('div', { class: 'tst' }, el('span', {}, msg)); if (act) t.append(el('button', { onclick() { t.remove(); act[1](); } }, act[0]));
+  const t = el('div', { class: 'tst' }, el('span', {}, msg)); for (const a of act ? Array.isArray(act[0]) ? act : [act] : []) t.append(el('button', { onclick() { t.remove(); a[1](); } }, a[0]));
   const box = $('#toast'); for (const o of [...box.children]) if (o.firstChild.textContent === msg) o.remove(); while (box.children.length > 1) box.firstChild.remove(); box.append(t); setTimeout(() => t.remove(), ms); return t;
 }
 function dialog({ title, body, foot, wide, onclose, link }) {
@@ -536,13 +555,15 @@ const wake = () => { rafId ||= requestAnimationFrame(frame); };
 function frame() {
   rafId = 0;
   if (structural) { computeVis(); structural = false; }
-  if (camDirty) { world.style.transform = `translate(${S.cam.x}px,${S.cam.y}px) scale(${S.cam.z})`; world.style.setProperty('--z', S.cam.z); stage.classList.toggle('far', S.cam.z < FAR && !S.present); drawGrid(); const p = $('#zoom .pc'); if (p) p.textContent = Math.round(S.cam.z * 100) + '%'; }
+  if (camDirty) { world.style.transform = `translate(${S.cam.x}px,${S.cam.y}px) scale(${S.cam.z})`; world.style.setProperty('--z', S.cam.z); nearNames(S.cam.z); drawGrid(); const p = $('#zoom .pc'); if (p) p.textContent = Math.round(S.cam.z * 100) + '%'; }
   const had = touched.size; for (const id of [...touched]) { const it = get(id); if (it) renderItem(it); else { els.get(id)?.remove(); els.delete(id); } } touched.clear();
   if (had) { drawEdges(); zlOld = true; } if (S.cam.z < FAR && (zlOld || camDirty && zlMode() !== zlKey)) zlabels(); cull(); if (had || camDirty || selDirty) { drawOver(); placeBar(); mini(); } camDirty = selDirty = false;
   if (touched.size) wake();
 }
 // 縮小到看不清卡片時，把領域名稱放大浮在上面；點一下飛進去
-const FAR = .36; let zlOld = true;
+let FAR = small() ? .28 : .36, zlOld = true, nameZ = 0; addEventListener('resize', () => { FAR = small() ? .28 : .36; });
+/** 縮小時名稱跟著放大，在螢幕上一直維持看得清楚的大小。一格一格換，縮放時才不會一直重排 */
+function nearNames(z) { const c = stage.classList, on = !S.present; c.toggle('far', on && z < FAR); c.toggle('mid', on && z < .86); c.toggle('sm', on && z < .62); const k = Math.max(.16, 1.07 ** Math.round(Math.log(z) / Math.log(1.07))); if (k !== nameZ) { nameZ = k; world.style.setProperty('--nz', k.toFixed(3)); } }
 /** 地圖模式的名稱：一個大領域裡的小領域名稱全都放得下才顯示，放不下就只顯示大領域，點一下再飛進去 */
 let zlFit = [], zlKey = '';
 const zlMode = () => zlFit.map(f => S.cam.z >= f.z ? 1 : 0).join('');
@@ -592,7 +613,7 @@ function renderItem(it) {
 }
 function cls(it, e) {
   e.classList.toggle('sel', S.sel.has(it.id)); e.classList.toggle('locked', !!it.lk);
-  e.classList.toggle('dim', !!S.filter && it.t !== 'section' && !(it.tags || []).includes(S.filter));
+  e.classList.toggle('free', !(it.p && get(it.p))); e.classList.toggle('dim', !!S.filter && it.t !== 'section' && !(it.tags || []).includes(S.filter));
 }
 function fill(it, e) {
   if (it.t === 'card' && Preview.keep(it, e)) return;
@@ -822,7 +843,7 @@ function flyTo(ids, ms) { // 若在收起的領域裡，先打開
 }
 addEventListener('resize', () => { camDirty = true; wake(); });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { camDirty = true; wake(); });
-new MutationObserver(() => { camDirty = true; wake(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { const t = document.documentElement.dataset.theme; if (t !== LOOK.theme) { if (LOOK.theme) return applyLook(); hostTheme = t; } camDirty = true; wake(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 // ───────── 文字編輯 ─────────
 const Edit = { id: null, path: null, ed: null };
 const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
@@ -834,22 +855,30 @@ function startEdit(id, path, end) {
   const it = get(id); if (!it || it.lk) return; path ||= EDP[it.t]; if (!path) return; stopEdit(); now();
   if (it.t === 'conn') { Edit.id = id; drawEdges(); }
   const host = it.t === 'conn' ? labels.get(id) : els.get(id), ed = host && $(`[data-ed="${path}"]`, host); if (!ed) { Edit.id = null; return; }
-  Object.assign(Edit, { id, path, ed }); if (!S.sel.has(id)) { S.sel.clear(); S.sel.add(id); }
+  Object.assign(Edit, { id, path, ed, org: getPath(it, path), live: false }); if (!S.sel.has(id)) { S.sel.clear(); S.sel.add(id); }
   ed.contentEditable = 'plaintext-only'; if (ed.contentEditable !== 'plaintext-only') ed.contentEditable = 'true'; ed.classList.add('on'); ed.focus({ preventScroll: true });
   const r = document.createRange(); r.selectNodeContents(ed); if (end) r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); selDraw();
 }
+/** 邊打邊存：停一下就存；要離開網頁時另外記一份在這台裝置，下次打開會補回來 */
+const edText = ed => ed.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, ''); let liveT = 0;
+function liveSave(leaving) {
+  clearTimeout(liveT); const { id, path, ed } = Edit, it = id && ed && get(id); if (!it || txn) return; const v = edText(ed); if (leaving && v !== (Edit.org || '')) LS.set('draft', { b: S.bid, id, path, v, u: Date.now() });
+  if (v === (getPath(it, path) || '')) return; Edit.live = true; raw(id, { ...withPath(it, path.split('.'), v), u: Date.now() }); persist([id]);
+}
+function draftBack() { const d = LS.get('draft'), it = d && d.b === S.bid && get(d.id); if (d) LS.set('draft', null); if (!it || it.u > d.u || (getPath(it, d.path) || '') === d.v) return; try { raw(d.id, { ...withPath(it, d.path.split('.'), d.v), u: Date.now() }); persist([d.id]); } catch { /* 清單或表格的那一格已經不在了 */ } }
+addEventListener('pagehide', () => liveSave(true)); document.addEventListener('visibilitychange', () => document.hidden && liveSave(true));
 function stopEdit(cancel) {
-  const { id, path, ed } = Edit; if (!id) return; Edit.id = Edit.ed = null; const it = get(id); const v = ed.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, ''); ed.contentEditable = 'false'; ed.classList.remove('on'); ed.blur(); getSelection()?.removeAllRanges();
+  clearTimeout(liveT); const { id, path, ed, org, live } = Edit; if (!id) return; const v = edText(ed); Edit.id = Edit.ed = null; Edit.live = false; let it = get(id); if (it && live) { raw(id, { ...withPath(it, path.split('.'), org), u: Date.now() }); it = get(id); } /* 先退回打字前，整段打字才會是「復原」的一步 */ ed.contentEditable = 'false'; ed.classList.remove('on'); ed.blur(); getSelection()?.removeAllRanges();
   const e = els.get(id); if (e) e._it = null; touched.add(id);
   if (it && !cancel && v !== (getPath(it, path) || '')) act(() => {
     if (it.t === 'text' && !v.trim()) return del(id); setPath(id, path, v); now();
     if (it.t === 'note' && !it.fs) { const d = $('.ed', els.get(id) || stage); if (d && els.get(id)?._on && d.scrollHeight > it.h - 26) upd(id, { h: Math.ceil(d.scrollHeight + 32) }); }
     if (it.t === 'mind' || inTree(it)) { const r = rootOf(id); if (r && !r.free) layoutTree(r.id); }
-  }); else if (it?.t === 'text' && !it.tx) act(() => del(id));
+  }); else if (it?.t === 'text' && !it.tx) act(() => del(id)); else if (it && live) persist([id]);
   selDraw();
 }
 stage.addEventListener('focusout', e => { if (e.target === Edit.ed) setTimeout(() => { if (Edit.ed && document.activeElement !== Edit.ed) stopEdit(); }, 0); });
-stage.addEventListener('input', e => { const it = Edit.id && get(Edit.id); if (it?.t === 'note') fitNote(it, Edit.ed); });
+stage.addEventListener('input', e => { const it = Edit.id && get(Edit.id); if (it?.t === 'note') fitNote(it, Edit.ed); clearTimeout(liveT); liveT = setTimeout(liveSave, 400); });
 stage.addEventListener('keydown', e => {
   if (!Edit.id || e.isComposing || e.keyCode === 229) return; const { id, path } = Edit, it = get(id); e.stopPropagation(); if (!it) return;
   if (e.key === 'Escape') { e.preventDefault(); stopEdit(); stage.focus(); return; }
@@ -877,10 +906,10 @@ stage.addEventListener('pointerdown', e => {
   const touches = [...ptrs.values()].filter(p => p.k === 'touch');
   if (touches.length === 2) { op?.cancel?.(); op = opPinch(); return; } if (ptrs.size > 1) return;
   stage.focus({ preventScroll: true }); op = pickOp(e); if (op?.grab) try { stage.setPointerCapture(e.pointerId); } catch { }
-  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); ctxMenu(e.clientX, e.clientY, idAt(e.target) || labAt(e.target)); const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
+  if (e.pointerType === 'touch' && !op?.grab) lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { op?.cancel?.(); op = null; navigator.vibrate?.(12); const id = idAt(e.target) || labAt(e.target), it = get(id); ctxMenu(e.clientX, e.clientY, id); if (it && !it.lk && it.t !== 'conn' && S.tool === 'select' && !S.present) { op = opLift(e); const q = ptrs.get(e.pointerId); if (q) q.lift = true; } const m = menuEl; if (m) { m.style.pointerEvents = 'none'; addEventListener('pointerup', () => setTimeout(() => { m.style.pointerEvents = ''; }, 60), { once: true }); } } }, 520);
 });
 addEventListener('pointermove', e => {
-  const p = ptrs.get(e.pointerId); if (!p) { hoverMove(e); return; } const far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === 'mouse' ? 3 : 8);
+  const p = ptrs.get(e.pointerId); if (!p) { hoverMove(e); return; } const far = Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === 'mouse' ? 3 : p.lift ? 14 : 8);
   if (op?.pinch) { p.x = e.clientX; p.y = e.clientY; op.move(); return; }
   if (!moved && far) { moved = true; clearTimeout(lpT); if (op && !op.grab) try { stage.setPointerCapture(e.pointerId); } catch { } }
   if (op && (moved || op.grab)) op.move?.(e); hoverMove(e);
@@ -917,10 +946,11 @@ function pickOp(e) {
   if (T === 'text') return { tap() { setTool('select'); const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); } };
   if (T === 'note' || T === 'shape' || T === 'section') return opBox(T, p);
   const kc = e.target.closest?.('.lkb [data-kc]'); if (kc && S.sel.has(id)) return opKanban(e, id, kc);
-  const lab = get(labAt(e.target)); if (lab && !lab.lk && T === 'select') return opSec(e, lab.id, () => select([]));
+  const lab = get(labAt(e.target)); if (lab && !lab.lk && T === 'select') return e.pointerType === 'touch' && !S.sel.has(lab.id) ? opSlide(e, () => select([])) : opSec(e, lab.id, () => select([]));
   // 已選取的領域：電腦按住空白處、手機按住裡面任何地方（整塊看得見時）都能搬；比畫面大時手指滑動仍是移動畫面
   const tch = e.pointerType === 'touch', own = T === 'select' && !e.shiftKey && S.sel.size === 1 && get([...S.sel][0]), grab = own?.t === 'section' && !own.lk && it?.id !== own.id && (!tch || own.w * S.cam.z <= innerWidth && own.h * S.cam.z <= innerHeight) && (() => { let s = it || sectionAt(p); while (s && s.id !== own.id) s = get(s.p); return !!s; })();
-  if (it && !it.lk) return grab && tch ? opSec(e, own.id, v => opPress(e, it).tap(v)) : opPress(e, it);
+  // 手機：沒選起來的東西，滑過去只移動畫面，不會被拖走。選起來之後（比畫面大的除外）或長按，才拖得動
+  if (it && !it.lk) { const press = opPress(e, it); return grab && tch ? opSec(e, own.id, v => press.tap(v)) : tch && (!S.sel.has(id) || it.t !== 'section' && (it.w * S.cam.z > innerWidth || it.h * S.cam.z > innerHeight)) ? opSlide(e, v => press.tap(v)) : press; }
   if (it?.lk) return e.pointerType === 'touch' ? opPan(e, () => select([id])) : { ...opMarquee(e, p), tap: () => select([id], e.shiftKey) };
   const empty = v => { const s = sectionAt(p), t = Date.now(); if (t - lastTap.t < 380 && lastTap.id === '_' && Math.hypot(lastTap.x - v.clientX, lastTap.y - v.clientY) < 24) { lastTap.t = 0; const m = addItem({ t: 'text', tx: '', w: 60, h: 28, x: p.x, y: p.y - 14 }); startEdit(m.id); return; } lastTap = { id: '_', t, x: v.clientX, y: v.clientY }; if (s && !v.shiftKey) { select([s.id]); if (!s.lk) secHint(); } else if (!v.shiftKey) select([]); };
   if (grab) return opSec(e, own.id, empty);
@@ -940,6 +970,10 @@ function opPress(e, it) {
     },
   };
 }
+/** 手指滑過還沒選起來的東西：移動畫面。第一次會說明怎麼搬東西 */
+function opSlide(e, tap) { const o = opPan(e, tap); return { ...o, up() { o.up(); if (!LS.get('slidehint')) { LS.set('slidehint', 1); toast('滑動是移動畫面。想搬東西：長按不放再拖，或先點一下選起來。', null, 8000); } } }; }
+/** 長按之後不放手繼續拖：收起選單，搬動選起來的東西 */
+function opLift(e) { let d = null; return { move(v) { if (!d) { closeMenu(); d = opDrag(e); } d.move(v); }, up(v) { d?.up(v); }, cancel() { d?.cancel(); }, tap() { } }; }
 /** 按住領域拖曳：整塊連同裡面的東西一起走；只點一下就做 tap */
 function opSec(e, id, tap) { let d = null; return { move(v) { if (!d) { if (!(S.sel.size === 1 && S.sel.has(id))) select([id]); d = opDrag(e, v.altKey); } d.move(v); }, up(v) { d?.up(v); }, cancel() { d?.cancel(); }, tap }; }
 /** 從工具列的「移動」按鈕開始拖領域 */
@@ -1097,8 +1131,14 @@ document.addEventListener('paste', e => {
   if (clip && txt === clip.txt) { const b = union(clip.map(i => i.t === 'conn' ? null : box(i)).filter(Boolean)); if (!b) return; act(() => { const m = cloneRaw(clip, p.x - b.x - b.w / 2, p.y - b.y - b.h / 2); computeVis(); for (const n of m.values()) { const it = get(n); if (!it.p) setP(n, sectionAt(center(itemBox(it)), new Set(m.values()))?.id); } S.sel = new Set(m.values()); }); selDraw(); return; }
   if (txt) addText(txt, p);
 });
-const URLRE = /https?:\/\/[^\s<>"'，。、）】」]+/g;
-function addText(txt, p) { const urls = txt.match(URLRE) || [], rest = txt.replace(URLRE, '').trim(); if (urls.length && rest.length < 4 * urls.length + 8) return addLinks([...new Set(urls)], p); const it = addItem({ t: 'text', tx: txt.slice(0, 20000), w: 300, h: 40, x: p.x - 150, y: p.y - 20, ...(txt.length > 60 ? { aw: false, w: 420, fs: 17 } : 0) }); select([it.id]); }
+const URLRE = /https?:\/\/[^\s<>"'，。、；！？（）《》〈〉「」『』【】]+/g;
+const urlsOf = s => (s.match(URLRE) || []).map(u => u.replace(/[.,;:!?]+$/, ''));
+/** 「名稱：網址」就當卡片名稱；其他文字留在卡片旁邊。只有編號、項目符號或空白時不算文字 */
+function splitText(txt) {
+  const names = {}, rest = []; for (const l of txt.split('\n')) { const u = urlsOf(l); if (!u.length) { rest.push(l.trimEnd()); continue; } const m = u.length === 1 && l.trim().endsWith(u[0]) && l.slice(0, l.indexOf(u[0])).match(/^[\s\-•*·●▪️\d.、)]*(\S.{0,38}?)\s*[：:]\s*$/u); if (m) names[u[0]] = m[1]; else { let s = l; for (const x of u) s = s.replace(x, ' '); rest.push(s.replace(/[ \t]{2,}/g, ' ').trim()); } }
+  const note = rest.join('\n').replace(/\n{3,}/g, '\n\n').trim(); return { urls: [...new Set(urlsOf(txt))], names, note: /[\p{L}\p{Emoji_Presentation}]/u.test(note) ? note.slice(0, 20000) : '' };
+}
+function addText(txt, p) { const T = splitText(txt); if (T.urls.length) return addLinks(T.urls, p, T); const it = addItem({ t: 'text', tx: txt.slice(0, 20000), w: 300, h: 40, x: p.x - 150, y: p.y - 20, ...(txt.length > 60 ? { aw: false, w: 420, fs: 17 } : 0) }); select([it.id]); }
 let dragN = 0; const hasDrop = e => [...(e.dataTransfer?.types || [])].some(t => t === 'Files' || t === 'text/uri-list' || t === 'text/plain');
 addEventListener('dragenter', e => { if (!hasDrop(e)) return; e.preventDefault(); dragN++; if ([...e.dataTransfer.types].includes('Files')) $('#dropz').hidden = false; });
 addEventListener('dragover', e => { if (hasDrop(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
@@ -1118,7 +1158,8 @@ function delSel(silent) {
     for (const id of kill) if (get(id).t === 'section' && !get(id).col) { const ks = (secKids.get(id) || []).filter(k => !kill.has(k)); if (ks.length) { kept = ks; for (const k of ks) setP(k, get(id).p); } }
     for (const c of S.items.values()) if (c.t === 'conn' && (kill.has(c.a.i) || kill.has(c.b.i))) kill.add(c.id); n = kill.size; for (const id of kill) { del(id); Preview.drop(id); }
   }); S.sel.clear(); selDraw(); hello();
-  if (!silent) toast(kept ? '只拿掉領域外框，裡面的東西都還在。' : `已刪除 ${n} 個物件`, kept ? ['連內容一起刪', () => { act(() => { const k = closure(kept); for (const c of S.items.values()) if (c.t === 'conn' && (k.has(c.a.i) || k.has(c.b.i))) k.add(c.id); for (const id of k) del(id); }); selDraw(); hello(); }] : ['復原', undo], 4200);
+  const first = !LS.get('binhint'); if (!silent && !kept) LS.set('binhint', 1);
+  if (!silent) toast(kept ? '只拿掉領域外框，裡面的東西都還在。' : `已刪除 ${n} 個物件${first ? '。30 天內都能在「選單 → 最近刪除」找回來' : ''}`, kept ? [['連內容一起刪', () => { Bin.join = true; act(() => { const k = closure(kept); for (const c of S.items.values()) if (c.t === 'conn' && (k.has(c.a.i) || k.has(c.b.i))) k.add(c.id); for (const id of k) del(id); }); Bin.join = false; selDraw(); hello(); }], ['復原', undo]] : ['復原', undo], kept || first ? 7000 : 4200);
 }
 const eachSel = patch => act(() => { for (const it of selItems()) upd(it.id, typeof patch === 'function' ? patch(it) : patch); });
 function group() { if (S.sel.size < 2) return toast('先選兩個以上的物件，才能組成群組。'); const g = uid(); eachSel({ g }); toast('已組成群組，之後會一起選取、一起移動。', null, 2400); }
@@ -1186,6 +1227,7 @@ function ctxMenu(x, y, id) {
 function moreItems(one, n) {
   const tree = one && inTree(one), kids = one && treeKids.has(one.id), url = one && safeUrl(one.url); return [
     url && { i: 'external-link', t: '複製連結', f: () => copyUrl(one.url) }, one && (one.t === 'card' || one.t === 'image') && { i: 'maximize-2', t: '放大預覽', k: 'Enter', f: () => openViewer(one.id) },
+    one && one.t !== 'conn' && { i: one.pin ? 'pin-off' : 'pin', t: one.pin ? '取消釘選' : '釘選', s: one.pin ? '' : '按放大鏡，第一排就是它', f: () => togglePin(one.id) },
     one?.t === 'card' && { i: 'square-pen', t: '改名稱', f: () => renameCard(one.id) }, one?.t === 'card' && { i: 'refresh-cw', t: '重新抓預覽', f: () => Preview.refresh(one.id) }, one?.t === 'card' && { i: 'image', t: '換封面圖', f: () => pickCover(one.id) }, one?.cov && { i: 'x', t: '拿掉封面圖', f: () => { quiet(one.id, { thumb: undefined, cov: undefined }); Preview.refresh(one.id); } },
     one?.t === 'image' && !one.url && { i: 'upload', t: '存到 Google 雲端硬碟', f: () => uploadImage(one.id) },
     one?.t === 'section' && { i: one.col ? 'maximize-2' : 'minimize-2', t: one.col ? '展開領域' : '收起領域', f: () => toggleSection(one.id) }, one?.t === 'section' && !one.col && { i: 'layout-grid', t: '把裡面排整齊', f: () => tidy(one.id) }, one?.t === 'section' && !one.col && { i: 'scan', t: '外框剛好包住內容', f: () => fitSection(one.id) }, one?.t === 'section' && { i: 'presentation', t: '從這裡開始簡報', f: () => startPresent(one.id) },
@@ -1196,16 +1238,19 @@ function moreItems(one, n) {
     '-', { i: 'tag', t: '加標籤', f: tagDlg }, selItems().some(i => i.v) && { i: 'vote', t: '清除票數', f: () => eachSel({ v: undefined }) }, !WEB && { i: 'sparkles', t: '請 AI 摘要', f: aiSummary }, n > 2 && { i: 'wand-sparkles', t: '請 AI 分類成領域', f: aiCluster },
     '-', { i: 'copy', t: '複製一份', k: 'Ctrl D', f: dupSel }, { i: 'bring-to-front', t: '移到最上層', k: 'Ctrl ]', f: () => reorder(1) }, { i: 'send-to-back', t: '移到最下層', k: 'Ctrl [', f: () => reorder(-1) }, { i: selItems().every(i => i.lk) ? 'lock-open' : 'lock', t: selItems().every(i => i.lk) ? '解除鎖定' : '鎖定', f: lockSel }, { i: 'download', t: '這些存成圖片', f: () => exportImg('png', true) }, { i: 'trash-2', t: '刪除', k: 'Delete', dan: true, f: () => delSel() }];
 }
-function splitInk(id) { const it = get(id); act(() => { const g = []; for (const f of it.s) { const p = unflat(f), pad = it.sw, b = union(p.map(q => ({ x: q[0], y: q[1], w: 0, h: 0 }))), kx = it.w / it.bw, ky = it.bh ? it.h / it.bh : 1, w = b.w + pad * 2, h = b.h + pad * 2; const n = put({ ...it, id: uid(), x: it.x + (b.x - pad) * kx, y: it.y + (b.y - pad) * ky, w: w * kx, h: h * ky, bw: w, bh: h, s: [f.map((v, i) => i % 3 === 0 ? v - b.x + pad : i % 3 === 1 ? v - b.y + pad : v)] }); g.push(n.id); } del(id); S.sel = new Set(g); }); selDraw(); }
-function textToNotes(id) { const it = get(id), L = it.tx.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 60); act(() => { const n = Math.ceil(Math.sqrt(L.length)); const ids = L.map((tx, i) => put({ id: uid(), t: 'note', tx, c: S.noteC, w: 180, h: 180, z: maxZ() + 1, p: it.p, x: it.x + (i % n) * 200, y: it.y + Math.floor(i / n) * 200 }).id); del(id); S.sel = new Set(ids); }); selDraw(); }
-async function toSubBoard() { const name = await ask({ title: '移到新的子白板', label: '子白板名稱', value: '' }); if (!name) return; const ids = closure(S.sel); for (const c of S.items.values()) if (c.t === 'conn' && ids.has(c.a.i) && ids.has(c.b.i)) ids.add(c.id); const b = selBox(), list = [...ids].map(get), nb = newBoard(name, false, S.bid), wr = [], d = []; for (const o of list) { const k = itemKey(nb.id, o.id), v = { ...o, u: Date.now(), p: ids.has(o.p) ? o.p : null, mp: ids.has(o.mp) ? o.mp : null }; wr.push([k, v]); d.push([k, 1]); Sync.dirty.set(k, ++Sync.ver); } await IDB.many('items', wr); await IDB.many('dirty', d); act(() => { for (const i of ids) del(i); addItem({ t: 'board', ref: nb.id, x: b.x, y: b.y, w: 320, h: 230 }); }); kick(); selDraw(); toast('已移到子白板，點兩下就能進去。'); }
+function splitInk(id) { const it = get(id); act(() => { txn.nb = true; const g = []; for (const f of it.s) { const p = unflat(f), pad = it.sw, b = union(p.map(q => ({ x: q[0], y: q[1], w: 0, h: 0 }))), kx = it.w / it.bw, ky = it.bh ? it.h / it.bh : 1, w = b.w + pad * 2, h = b.h + pad * 2; const n = put({ ...it, id: uid(), x: it.x + (b.x - pad) * kx, y: it.y + (b.y - pad) * ky, w: w * kx, h: h * ky, bw: w, bh: h, s: [f.map((v, i) => i % 3 === 0 ? v - b.x + pad : i % 3 === 1 ? v - b.y + pad : v)] }); g.push(n.id); } del(id); S.sel = new Set(g); }); selDraw(); }
+function textToNotes(id) { const it = get(id), L = it.tx.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 60); act(() => { txn.nb = true; const n = Math.ceil(Math.sqrt(L.length)); const ids = L.map((tx, i) => put({ id: uid(), t: 'note', tx, c: S.noteC, w: 180, h: 180, z: maxZ() + 1, p: it.p, x: it.x + (i % n) * 200, y: it.y + Math.floor(i / n) * 200 }).id); del(id); S.sel = new Set(ids); }); selDraw(); }
+async function toSubBoard() { const name = await ask({ title: '移到新的子白板', label: '子白板名稱', value: '' }); if (!name) return; const ids = closure(S.sel); for (const c of S.items.values()) if (c.t === 'conn' && ids.has(c.a.i) && ids.has(c.b.i)) ids.add(c.id); const b = selBox(), list = [...ids].map(get), nb = newBoard(name, false, S.bid), wr = [], d = []; for (const o of list) { const k = itemKey(nb.id, o.id), v = { ...o, u: Date.now(), p: ids.has(o.p) ? o.p : null, mp: ids.has(o.mp) ? o.mp : null }; wr.push([k, v]); d.push([k, 1]); Sync.dirty.set(k, ++Sync.ver); } await IDB.many('items', wr); await IDB.many('dirty', d); act(() => { txn.nb = true; for (const i of ids) del(i); addItem({ t: 'board', ref: nb.id, x: b.x, y: b.y, w: 320, h: 230 }); }); kick(); selDraw(); toast('已移到子白板，點兩下就能進去。'); }
 async function tagDlg() { const cur = [...new Set(selItems().flatMap(i => i.tags || []))], all = [...new Set([...S.items.values()].flatMap(i => i.tags || []))]; const v = await ask({ title: '標籤', label: '用逗號或空格分開', value: cur.join(' '), ph: '例如 待處理 期末', hint: all.length ? '這塊白板用過的標籤：' + all.join('、') : '之後可以在「尋找」裡按標籤，只看同一類的東西。' }); if (v == null) return; const t = [...new Set(v.split(/[\s,，、#]+/).filter(Boolean))].slice(0, 8); eachSel({ tags: t.length ? t : undefined }); }
 
 // ───────── 工具列 ─────────
 const TOOLS = [['select', 'mouse-pointer-2', '選取', 'V'], ['hand', 'hand', '移動', 'H'], 0, ['pen', 'pen-line', '手寫', 'P'], ['hl', 'highlighter', '螢光筆', 'I'], ['eraser', 'eraser', '擦掉', 'E'], 0, ['note', 'sticky-note', '便利貼', 'N'], ['text', 'type', '文字', 'T'], ['shape', 'shapes', '圖形', 'R'], ['conn', 'spline', '連線', 'C'], ['mind', 'network', '樹狀圖', 'M'], ['section', 'map', '領域', 'F'], 0, ['@link', 'link', '網址', ''], ['@file', 'upload', '檔案', ''], ['@more', 'plus', '更多', '']];
 const tb = (label, ic, fn, o = {}) => el('button', { class: 'ib ' + (o.cls || ''), 'aria-label': label, title: label + (o.k ? `（${o.k}）` : ''), 'aria-pressed': o.on == null ? null : String(!!o.on), disabled: o.off, onclick: fn }, icon(ic), o.txt && el('em', {}, o.txt));
-function drawTools() { const t = $('#tools'), s = t.scrollLeft; t.replaceChildren(...TOOLS.map(x => x ? tb(x[2], x[1], e => { if (x[0] === '@link') linkDlg(); else if (x[0] === '@file') pickFiles(); else if (x[0] === '@more') insertMenu(e.currentTarget); else setTool(S.tool === x[0] && x[0] !== 'select' ? 'select' : x[0]); }, { k: x[3], txt: x[2], on: x[0][0] === '@' ? null : S.tool === x[0] }) : el('i', { class: 'sp' }))); t.scrollLeft = s; }
-function setTool(t) { stopEdit(); S.tool = t; stage.className = 't-' + t + (stage.classList.contains('far') ? ' far' : ''); if (t !== 'select' && t !== 'hand' && S.sel.size) { S.sel.clear(); selDraw(); } drawTools(); drawOpts(); }
+/** 手機只放五個大鍵。正在用的工具收在哪一格，那一格就換成它的圖示 */
+const PHONE = [['select'], ['pen', 'hl', 'eraser'], ['note'], ['@add', 'section', 'text', 'shape', 'conn', 'mind', 'stamp', 'cmt'], ['@more', 'hand', 'lasso', 'laser', 'vote']], TNAME = { stamp: ['smile', '圖章'], cmt: ['message-circle', '留言'], lasso: ['lasso', '套索'], laser: ['zap', '雷射筆'], vote: ['vote', '投票'], '@add': ['plus', '加入'], '@more': ['ellipsis', '更多'] };
+const toolName = k => TNAME[k] || TOOLS.find(x => x && x[0] === k).slice(1, 3);
+function drawTools() { const t = $('#tools'), s = t.scrollLeft; if (small()) return t.replaceChildren(...PHONE.map(g => { const on = g.includes(S.tool), k = on ? S.tool : g[0], [ic, tx] = toolName(k); return tb(tx, ic, e => { if (on && k !== 'select') setTool('select'); else if (k === '@add') addMenu(e.currentTarget); else if (k === '@more') toolMenu(e.currentTarget); else setTool(k); }, { txt: tx, on: k[0] === '@' ? null : on }); })); t.replaceChildren(...TOOLS.map(x => x ? tb(x[2], x[1], e => { if (x[0] === '@link') linkDlg(); else if (x[0] === '@file') pickFiles(); else if (x[0] === '@more') insertMenu(e.currentTarget); else setTool(S.tool === x[0] && x[0] !== 'select' ? 'select' : x[0]); }, { k: x[3], txt: x[2], on: x[0][0] === '@' ? null : S.tool === x[0] }) : el('i', { class: 'sp' }))); t.scrollLeft = s; }
+function setTool(t) { stopEdit(); S.tool = t; stage.className = 't-' + t + ['far', 'mid', 'sm'].filter(c => stage.classList.contains(c)).map(c => ' ' + c).join(''); if (t !== 'select' && t !== 'hand' && S.sel.size) { S.sel.clear(); selDraw(); } drawTools(); drawOpts(); }
 function drawOpts() {
   const o = $('#opts'), T = S.tool; const pr = fn => v => { fn(v); savePrefs(); drawOpts(); }; let k = null; const sizes = (cur, list, fn) => list.map(s => el('button', { class: 'ib dotb', 'aria-label': `粗細 ${s}`, 'aria-pressed': String(cur === s), onclick: () => fn(s) }, el('i', { style: `width:${clamp(s, 4, 26)}px;height:${clamp(s, 4, 26)}px` }))); const sws = (cur, fn, line, l) => swatches(cur, fn, line, l).childNodes;
   if (T === 'pen') k = [...sws(S.pen.c, pr(c => S.pen.c = c), true, ['black', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']), el('i', { class: 'sp' }), ...sizes(S.pen.sw, [2, 4, 7, 12], pr(s => S.pen.sw = s)), el('i', { class: 'sp' }), tb('自動變整齊：畫圓、方、三角或直線會換成工整的圖形', 'shapes', pr(() => S.smart = !S.smart), { on: S.smart }), tb('只有觸控筆能寫，手指用來移動畫面', 'hand', pr(() => S.penOnly = !S.penOnly), { on: S.penOnly })];
@@ -1216,15 +1261,17 @@ function drawOpts() {
   if (T === 'stamp') k = STAMPS.map(s => el('button', { class: 'ib', style: 'font-size:24px', 'aria-label': '圖章 ' + s, 'aria-pressed': String(S.stamp === s), onclick: () => { S.stamp = s; drawOpts(); } }, s));
   if (T === 'vote') k = [el('span', { style: 'padding:0 12px;white-space:nowrap' }, '點物件投一票，按住 Shift 點會少一票'), el('button', { class: 'txb', onclick: voteRank }, '看排名'), el('button', { class: 'txb', onclick: () => { act(() => { for (const i of S.items.values()) if (i.v) upd(i.id, { v: undefined }); }); } }, '全部歸零'), el('button', { class: 'txb', onclick: () => setTool('select') }, '結束')];
   if (['cmt', 'laser', 'lasso', 'mind', 'text'].includes(T)) k = el('span', { style: 'padding:10px 14px;white-space:nowrap' }, { cmt: '點要留言的位置', laser: '按住拖曳，筆跡會自己消失', lasso: '把要選的東西圈起來', mind: '點一下放主題，接著 Tab 長下層、Enter 長同層', text: '點一下開始打字' }[T]);
+  if (small() && ['pen', 'hl', 'eraser'].includes(T)) k = [...['pen', 'hl', 'eraser'].map(n => { const [ic, tx] = toolName(n); return el('button', { class: 'txb pt', 'aria-pressed': String(T === n), onclick: () => setTool(n) }, icon(ic), tx); }), el('i', { class: 'sp' }), ...k];
   o.hidden = !k; if (k) o.replaceChildren(...[k].flat()); placeBar();
 }
+addEventListener('resize', () => { if ($('#tools').children.length && ($('#tools').children.length === 5) !== small()) { drawTools(); drawOpts(); } });
 const STAMPS = ['👍', '❤️', '⭐', '✅', '❌', '❓', '❗', '💡', '🔥', '🎉', '👀', '📌', '🚧', '⏰', '😊', '🤔'];
 function voteRank() { const l = [...S.items.values()].filter(i => i.v).sort((a, b) => b.v - a.v); dialog({ title: '投票排名', body: l.length ? el('ol', { class: 'lst' }, l.slice(0, 30).map(i => el('li', {}, el('button', { onclick(e) { e.target.closest('dialog').close(); flyTo([i.id]); } }, el('span', {}, nameOf(i)), el('small', {}, i.v + ' 票'))))) : '還沒有人投票。' }); }
 let uiT = 0; const ui = () => { uiT ||= requestAnimationFrame(() => { uiT = 0; drawTop(); drawBar(); if (!$('#side').hidden) sideBody(); }); };
 function drawTop() {
   const b = S.boards.get(S.bid); if (!b) return; const mk = svgEl('svg', { viewBox: '0 0 28 28', class: 'mark', 'aria-hidden': 'true' }); mk.innerHTML = MARK;
   $('#tl').replaceChildren(...[b.parent && S.boards.has(b.parent) && tb('回到上一層白板', 'corner-up-left', () => openBoard(b.parent)), el('button', { id: 'bname', title: '切換白板', 'aria-haspopup': 'menu', onclick: e => boardMenu(e.currentTarget) }, mk, el('span', {}, b.name), icon('chevron-down')), el('i', { class: 'sp ur' }), tb('復原', 'undo-2', undo, { k: 'Ctrl Z', off: !undoS.length }), tb('重做', 'redo-2', redo, { k: 'Ctrl Y', off: !redoS.length, cls: 'ur' })].filter(Boolean));
-  if (!$('#tr').children.length) { $('#tr').append(el('div', { id: 'sync', role: 'status' }), tb('尋找與領域清單', 'search', () => openSide('find'), { k: 'Ctrl F' }), tb('簡報', 'presentation', () => startPresent(), { cls: 'dsk' }), document.createElement('claude-people'), document.createElement('claude-share'), tb('選單', 'menu', e => mainMenu(e.currentTarget))); $('#tr').querySelector('claude-people').className = 'dsk'; $('#zoom').append(tb('縮小', 'minus', () => zoomAt(innerWidth / 2, innerHeight / 2, .8)), el('button', { class: 'pc', title: '回到 100%', onclick: () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / S.cam.z) }, Math.round(S.cam.z * 100) + '%'), tb('放大', 'plus', () => zoomAt(innerWidth / 2, innerHeight / 2, 1.25)), tb('看全部', 'scan', () => fitAll(), { k: 'Shift 1' })); drawSync(); }
+  if (!$('#tr').children.length) { $('#tr').append(el('div', { id: 'sync', role: 'status' }), tb('尋找、釘選與最近打開', 'search', () => openSide(), { k: 'Ctrl F' }), tb('簡報', 'presentation', () => startPresent(), { cls: 'dsk' }), document.createElement('claude-people'), document.createElement('claude-share'), tb('選單', 'menu', e => mainMenu(e.currentTarget))); $('#tr').querySelector('claude-people').className = 'dsk'; $('#zoom').append(tb('縮小', 'minus', () => zoomAt(innerWidth / 2, innerHeight / 2, .8)), el('button', { class: 'pc', title: '回到 100%', onclick: () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / S.cam.z) }, Math.round(S.cam.z * 100) + '%'), tb('放大', 'plus', () => zoomAt(innerWidth / 2, innerHeight / 2, 1.25)), tb('看全部', 'scan', () => fitAll(), { k: 'Shift 1' })); drawSync(); }
 }
 const MARK = '<rect x="2" y="2" width="24" height="24" rx="7" fill="var(--ln-green)"/><path d="M2 17C8 12 12 20 18 15S24 10 26 11V19A7 7 0 0 1 19 26H9A7 7 0 0 1 2 19Z" fill="var(--ln-blue)"/><path d="M8 9.5h7M8 13h4" stroke="var(--panel)" stroke-width="2.4" stroke-linecap="round"/>';
 function drawSync() { const s = $('#sync'); if (!s) return; const m = { local: ['cloud-off', '存在這台裝置'], busy: ['cloud', '同步中'], ok: ['cloud-check', '已同步'], err: ['cloud-off', '等待同步'] }[Sync.state]; if (WEB) return webSyncPill(s, m); s.title = m[1]; s.replaceChildren(icon(m[0]), el('span', { class: 'dsk' }, m[1]), el('span', { class: 'sr mob' }, m[1])); }
@@ -1251,29 +1298,13 @@ function boardMenu(at) {
   const kids = p => [...S.boards.values()].filter(b => (b.parent && S.boards.has(b.parent) ? b.parent : null) === p).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')), rows = []; const go = (p, d) => { for (const b of kids(p)) { rows.push({ i: d ? 'corner-down-right' : 'layers', t: '　'.repeat(d) + b.name, on: b.id === S.bid, f: () => b.id !== S.bid && openBoard(b.id) }); if (d < 4) go(b.id, d + 1); } }; go(null, 0);
   const cur = S.boards.get(S.bid); menu([{ h: '我的白板' }, ...rows, '-', { i: 'plus', t: '新增白板', f: async () => { const n = await ask({ title: '新增白板', label: '白板名稱', ph: '例如 新專案' }); if (n) { ensureBoard(); openBoard(newBoard(n).id); } } }, { i: 'square-pen', t: '改名', f: async () => { const n = await ask({ title: '白板改名', label: '白板名稱', value: cur.name }); if (n) { delete cur.tmp; saveBoard({ ...cur, name: n }); ui(); } } }, S.boards.size > 1 && { i: 'trash-2', t: '刪除這塊白板', dan: true, f: delBoard }], at);
 }
-async function delBoard() { const b = S.boards.get(S.bid); if (!await confirmDlg(`刪除「${b.name}」？`, `裡面 ${S.items.size} 個物件會一起刪除，而且不能復原。上傳到 Google 雲端硬碟的檔案不會被刪。`, '刪除', true)) return; const ids = [...S.items.keys()], wr = [], d = []; for (const id of ids) { const k = itemKey(b.id, id); wr.push([k, undefined]); d.push([k, 1]); Sync.dirty.set(k, ++Sync.ver); } S.boards.delete(b.id); S.items = new Map(); await IDB.many('items', wr); await IDB.many('dirty', d); IDB.del('boards', b.id); const k = boardKey(b.id); Sync.dirty.set(k, ++Sync.ver); IDB.set('dirty', k, 1); const n = S.boards.get(b.parent) || [...S.boards.values()][0]; await openBoard(n.id); kick(); toast('已刪除白板'); }
-function insertMenu(at) { const g = (i, t, f, c) => el('button', { class: `ib c-${c}`, style: 'width:78px;height:70px;display:flex;flex-direction:column;gap:5px;align-items:center;justify-content:center;font-size:13px;line-height:1.2;font-weight:600', onclick() { closeMenu(); f(); } }, (() => { const s = icon(i); s.style.color = 'var(--ln)'; s.style.width = s.style.height = '24px'; return s; })(), t), grid = (...x) => ({ node: el('div', { style: 'display:grid;grid-template-columns:repeat(3,78px);gap:2px' }, x) }); const P = (w, h) => { const q = freeSpot(w, h, toWorld(innerWidth / 2, innerHeight / 2 - 30)); return { x: q.x + w / 2, y: q.y + h / 2 }; };
-  menu([!WEB && { h: '從你的帳號帶進來' }, !WEB && grid(g('database', 'Notion', () => openPicker('notion'), 'black'), g('folder', '雲端硬碟', () => openPicker('drive'), 'green'), g('palette', 'Canva', () => openPicker('canva'), 'purple')), { h: '物件' }, grid(g('notebook-text', '卡片', () => { const p = P(300, 200), it = addItem({ t: 'doc', ti: '', md: '', c: 'teal', x: p.x - 150, y: p.y - 100, w: 300, h: 200 }); openDoc(it.id); }, 'teal'), g('list-checks', '待辦', () => { const p = P(280, 150), it = addItem({ t: 'todo', ti: '待辦清單', li: [{ t: '', d: false }], x: p.x - 140, y: p.y - 90, w: 280, h: 150 }); startEdit(it.id, 'li.0.t'); }, 'green'), g('table', '表格', () => { const p = P(440, 120); addItem({ t: 'table', c: 'blue', rows: [['', '', ''], ['', '', ''], ['', '', '']], x: p.x - 220, y: p.y - 70, w: 440, h: 120 }); }, 'blue'), g('square-kanban', '看板', () => { const p = P(700, 160); addItem({ t: 'kanban', ti: '看板', cols: [{ ti: '要做', c: 'red', cards: [] }, { ti: '進行中', c: 'yellow', cards: [] }, { ti: '完成', c: 'green', cards: [] }], x: p.x - 350, y: p.y - 80, w: 700, h: 160 }); }, 'orange'), g('layers', '子白板', async () => { const n = await ask({ title: '新增子白板', label: '名稱', hint: '子白板是放在這塊白板裡的另一塊白板，點兩下就能進去。' }); if (n) { const p = P(320, 230), b = newBoard(n, false, S.bid); addItem({ t: 'board', ref: b.id, x: p.x - 160, y: p.y - 115, w: 320, h: 230 }); } }, 'blue'), g('image', '圖片', () => { S.at = toWorld(innerWidth / 2, innerHeight / 2 - 30); $('#pickimg').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) addFiles([f], S.at, true); }; $('#pickimg').click(); }, 'pink'), g('layout-template', '範本', openTemplates, 'purple'), g('smile', '圖章', () => setTool('stamp'), 'yellow'), g('message-circle', '留言', () => setTool('cmt'), 'orange')), { h: '工具' }, grid(g('lasso', '套索圈選', () => setTool('lasso'), 'black'), g('zap', '雷射筆', () => setTool('laser'), 'red'), g('timer', '計時器', timerDlg, 'teal'), g('vote', '投票', () => setTool('vote'), 'blue'), g('presentation', '簡報', () => startPresent(), 'green'), WEB ? '' : g('sparkles', 'AI 幫忙', aiDlg, 'purple'))], at); }
+async function delBoard() { const b = S.boards.get(S.bid); if (!await confirmDlg(`刪除「${b.name}」？`, `裡面 ${S.items.size} 個物件會一起刪除。30 天內都能在「最近刪除」整塊放回來。上傳到 Google 雲端硬碟的檔案不會被刪。`, '刪除', true)) return; stopEdit(); now(); const g = Bin.add([...S.items.values()], b.id, { ...b }); const ids = [...S.items.keys()], wr = [], d = []; for (const id of ids) { const k = itemKey(b.id, id); wr.push([k, undefined]); d.push([k, 1]); Sync.dirty.set(k, ++Sync.ver); } S.boards.delete(b.id); S.items = new Map(); await IDB.many('items', wr); await IDB.many('dirty', d); IDB.del('boards', b.id); const k = boardKey(b.id); Sync.dirty.set(k, ++Sync.ver); IDB.set('dirty', k, 1); const n = S.boards.get(b.parent) || [...S.boards.values()][0]; await openBoard(n.id); kick(); toast(`已刪除白板「${b.name}」`, ['放回來', () => Bin.restore(g)], 8000); }
 async function mainMenu(at) {
   if (WEB) return webMenu(at);
   const d = await Promise.race([cap('desktop'), new Promise(r => setTimeout(() => r(null), 250))]), st = d?.install ? await d.install.state().catch(() => null) : null;
-  menu([st === 'available' && { i: 'monitor-down', t: '安裝成 Windows App', s: '開始功能表會多一個圖示', f: () => d.install.request().then(r => r === 'failed' && toast('安裝沒有成功，請再試一次。')) }, { i: 'monitor-down', t: '電腦和手機怎麼打開', f: openInstall }, '-', { i: 'sparkles', t: 'AI 幫忙', f: aiDlg }, { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'timer', t: '計時器', f: timerDlg }, '-', { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: () => menu([{ i: 'image', t: '整塊白板存成 PNG', f: () => exportImg('png') }, { i: 'file-text', t: '整塊白板存成 PDF', f: () => exportImg('pdf') }, { i: 'files', t: '備份這塊白板（JSON）', f: exportJson }], $('#tr')) }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }, { i: 'trash-2', t: '清空或重設', dan: true, f: resetDlg }], at);
+  menu([st === 'available' && { i: 'monitor-down', t: '安裝成 Windows App', s: '開始功能表會多一個圖示', f: () => d.install.request().then(r => r === 'failed' && toast('安裝沒有成功，請再試一次。')) }, { i: 'monitor-down', t: '電腦和手機怎麼打開', f: openInstall }, '-', { i: 'sparkles', t: 'AI 幫忙', f: aiDlg }, { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'timer', t: '計時器', f: timerDlg }, '-', { i: 'archive-restore', t: '最近刪除', s: '刪掉的東西留 30 天', f: () => Bin.open() }, { i: 'sun-moon', t: '外觀與文字大小', f: openLook }, { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: () => menu([{ i: 'image', t: '整塊白板存成 PNG', f: () => exportImg('png') }, { i: 'file-text', t: '整塊白板存成 PDF', f: () => exportImg('pdf') }, { i: 'files', t: '備份這塊白板（JSON）', f: exportJson }], $('#tr')) }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }, { i: 'trash-2', t: '清空或重設', dan: true, f: resetDlg }], at);
 }
 function bgMenu(at) { const b = S.boards.get(S.bid), set = (k, v) => () => { S[k] = v ?? !S[k]; savePrefs(); camDirty = true; wake(); }; menu([{ h: '底紋' }, ...[['dots', '圓點'], ['grid', '方格'], ['lines', '橫線'], ['none', '空白']].map(([k, t]) => ({ t, on: (b.bg || 'dots') === k, f: () => { delete b.tmp; saveBoard({ ...b, bg: k }); camDirty = true; wake(); } })), { t: '地圖分區（東1南1）', s: '每一區有名字，方便找位置', on: S.sheet, f: set('sheet') }, { h: '拖曳時' }, { t: '對齊輔助線', on: S.snap, f: set('snap') }, { t: '吸附到格點', on: S.gridSnap, f: set('gridSnap') }, { h: '滑鼠滾輪' }, { t: '縮放畫面', on: LS.get('wheel', 'zoom') === 'zoom', f: () => LS.set('wheel', 'zoom') }, { t: '上下移動', on: LS.get('wheel', 'zoom') === 'pan', f: () => LS.set('wheel', 'pan') }], at); }
-
-// ───────── 側邊：尋找、領域、標籤 ─────────
-const nameOf = i => (i.ti || i.tx || i.name || (i.t === 'cmt' && i.th?.[0]?.tx) || i.md || { ink: '手寫', image: '圖片', section: '未命名領域', conn: '連線', table: '表格', kanban: '看板', todo: '待辦清單', shape: '圖形', stamp: '圖章', note: '空白便利貼', mind: '空白節點', board: S.boards.get(i.ref)?.name || '子白板', card: i.url }[i.t] || '物件').replace(/\s+/g, ' ').slice(0, 80);
-const icOf = i => ({ section: 'map', note: 'sticky-note', text: 'type', shape: 'shapes', ink: 'pen-line', image: 'image', card: 'link', mind: 'network', doc: 'notebook-text', todo: 'list-checks', table: 'table', kanban: 'square-kanban', cmt: 'message-circle', board: 'layers', conn: 'spline', stamp: 'smile' }[i.t]);
-const textOf = i => [i.ti, i.tx, i.name, i.md, i.url, i.ds, ...(i.tags || []), ...(i.li || []).map(l => l.t), ...(i.rows || []).flat(), ...(i.cols || []).flatMap(c => [c.ti, ...c.cards.map(k => k.tx)]), ...(i.th || []).map(t => t.tx)].filter(Boolean).join(' ').toLowerCase();
-function openSide() { const s = $('#side'); if (!s.hidden) return $('#q')?.focus(); s.replaceChildren(el('header', {}, el('h2', {}, '尋找'), el('button', { class: 'ib', 'aria-label': '關閉', onclick: closeSide }, icon('x'))), el('div', { class: 'bd' }, el('input', { class: 'fi', id: 'q', type: 'search', placeholder: '找文字、檔名、標籤', 'aria-label': '搜尋這塊白板', oninput: sideBody, onkeydown(e) { if (e.key === 'Escape') closeSide(); if (e.key === 'Enter') $('#sres .lst button')?.click(); } }), el('div', { id: 'sres' }))); s.hidden = false; sideBody(); if (!isTouch) $('#q').focus(); }
-function closeSide() { $('#side').hidden = true; if (S.filter) { S.filter = null; reCls(); } }
-const reCls = () => { for (const [id, e] of els) { const it = get(id); if (it) cls(it, e); } };
-function sideBody() {
-  const q = $('#q')?.value.trim().toLowerCase(), R = $('#sres'); if (!R) return; const row = (i, d = 0) => { const b = itemBox(i), c = center(b); return el('li', { class: 'c-' + (i.c || 'gray'), style: `padding-left:${d * 18}px` }, el('button', { onclick() { flyTo([i.id]); setTimeout(() => select([i.id]), 30); if (small()) closeSide(); } }, icon(icOf(i)), el('span', {}, nameOf(i)), el('small', {}, cellName(c.x, c.y)))); };
-  if (q) { const l = [...S.items.values()].filter(i => textOf(i).includes(q)).slice(0, 80), B = [...S.boards.values()].filter(b => b.id !== S.bid && b.name.toLowerCase().includes(q)); R.replaceChildren(el('p', { class: 'hint' }, l.length ? `找到 ${l.length} 個` : '這塊白板沒有符合的東西'), el('ul', { class: 'lst' }, l.map(i => row(i)), B.map(b => el('li', {}, el('button', { onclick: () => openBoard(b.id) }, icon('layers'), el('span', {}, b.name), el('small', {}, '其他白板')))))); return; }
-  const secs = []; const go = (p, d) => { for (const i of [...S.items.values()].filter(i => i.t === 'section' && (get(i.p) ? i.p : null) === p).sort((a, b) => a.y - b.y || a.x - b.x)) { secs.push(row(i, d)); go(i.id, d + 1); } }; go(null, 0); const tags = [...new Set([...S.items.values()].flatMap(i => i.tags || []))].sort();
-  R.replaceChildren(...[el('h3', { style: 'margin:18px 0 4px;font-size:15px' }, '領域'), secs.length ? el('ul', { class: 'lst' }, secs) : el('p', { class: 'hint' }, '還沒有領域。選幾個物件按「圈成一個領域」，或用工具列的「領域」拉一塊。'), secs.length > 0 && el('div', { class: 'row', style: 'margin-top:8px' }, btn('全部收起', 'minimize-2', () => collapseAll(true), 'sm'), btn('全部展開', 'maximize-2', () => collapseAll(false), 'sm')), tags.length > 0 && el('h3', { style: 'margin:18px 0 8px;font-size:15px' }, '標籤'), tags.length > 0 && el('div', { class: 'row' }, tags.map(t => el('button', { class: 'chip', 'aria-pressed': String(S.filter === t), onclick() { S.filter = S.filter === t ? null : t; reCls(); sideBody(); } }, '#' + t)))].filter(Boolean));
-}
 
 // ───────── 空白時的開場 ─────────
 function hello() {
@@ -1300,19 +1331,35 @@ function classify(u) {
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const guessName = (u, k) => { try { const x = new URL(u), s = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || ''); if (k === 'notion') return s.replace(/-?[0-9a-f]{32}$/i, '').replace(/-/g, ' ') || 'Notion 頁面'; if (k === 'web') return s && s.length > 3 && !/^[\w-]{20,}$/.test(s) ? s.replace(/[-_]/g, ' ').replace(/\.\w{2,5}$/, '') : host(u); return KIND[k][0]; } catch { return u; } };
 const cardOf = v => { const u = v.replace(/^http:/i, 'https:'), c = classify(u), [w, h] = SIZE[c.kind]; return { t: 'card', url: u, kind: c.kind, ref: c.ref, name: guessName(u, c.kind), w, h }; };
-function addLinks(urls, p) {
-  const list = urls.map(cardOf), n = Math.ceil(Math.sqrt(list.length)); let W = 0, H = 0; for (let i = 0; i < list.length; i += n) { const r = list.slice(i, i + n); W = Math.max(W, r.reduce((s, c) => s + c.w + 28, -28)); H += Math.max(...r.map(c => c.h)) + (i ? 28 : 0); }
-  const at = freeSpot(W, H, p); let { x, y } = at, x0 = x, rh = 0; const ids = [];
-  act(() => list.forEach((c, i) => { if (i && i % n === 0) { x = x0; y += rh + 28; rh = 0; } ids.push(addItem({ ...c, x, y }, { keep: true }).id); x += c.w + 28; rh = Math.max(rh, c.h); })); select(ids); if (ids.length > 1 || (list[0].w + 40) * S.cam.z > innerWidth) flyTo(ids); else reveal(ids[0]);
+/** 同一個檔案的網址常有好幾種寫法，換成一樣的代號才比得出來 */
+function urlKey(u) {
+  try { const x = new URL(u), c = classify(u), tab = c.kind === 'gsheet' ? '#' + ((x.hash + x.search).match(/gid=(\d+)/)?.[1] || 0) : /^(notion|ndb|npg)$/.test(c.kind) && x.searchParams.get('v') ? '?' + x.searchParams.get('v').replace(/-/g, '') : ''; // 試算表的另一個分頁、Notion 的另一個檢視，算不同張
+    if (c.ref && c.kind !== 'claude') return c.kind + ':' + c.ref + tab;
+    for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|igsh$|si$)/.test(k)) x.searchParams.delete(k); return host(u) + x.pathname.replace(/\/+$/, '') + x.search + (/^#[/!]/.test(x.hash) ? x.hash : ''); } catch { return u; }
 }
+/** o.note：跟網址一起貼上的說明文字，放在卡片左邊。o.names：網址對應的卡片名稱。o.dup：重複也要放 */
+function addLinks(urls, p, o = {}) {
+  if (!o.dup) {
+    const have = new Map(); for (const i of S.items.values()) if (i.t === 'card' && i.url) have.set(urlKey(i.url), i.id); const old = urls.filter(u => have.has(urlKey(u)));
+    if (old.length) {
+      const ids = [...new Set(old.map(u => have.get(urlKey(u))))], rest = urls.filter(u => !old.includes(u)), go = () => { flyTo(ids); select(ids); }, more = () => addLinks(old, p, { names: o.names, dup: true }); urls = rest;
+      setTimeout(() => toast(old.length === 1 ? `「${nameOf(get(ids[0]) || { t: 'card' }).slice(0, 24)}」已經在白板上了，沒有重複放。` : `有 ${old.length} 個網址已經在白板上了，沒有重複放。`, [['帶我去看', go], ['還是要放', more]], 12000), 0);
+      if (!urls.length) { if (o.note) addNote(o.note, p); return; }
+    }
+  }
+  const list = urls.map(u => ({ ...cardOf(u), ...(o.names?.[u] && { name: o.names[u].slice(0, 80), nm: 1 }) })), n = Math.ceil(Math.sqrt(list.length)); let W = 0, H = 0; for (let i = 0; i < list.length; i += n) { const r = list.slice(i, i + n); W = Math.max(W, r.reduce((s, c) => s + c.w + 28, -28)); H += Math.max(...r.map(c => c.h)) + (i ? 28 : 0); }
+  const NW = o.note ? 320 : 0, NH = o.note ? o.note.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 17)), 0) * 23 + 10 : 0, at = freeSpot(W + (NW && NW + 28), Math.max(H, NH), p); let { x, y } = at, rh = 0; const ids = []; if (NW) x += NW + 28; const x0 = x;
+  act(() => { if (NW) ids.push(addNote(o.note, null, at).id); list.forEach((c, i) => { if (i && i % n === 0) { x = x0; y += rh + 28; rh = 0; } ids.push(addItem({ ...c, x, y }, { keep: true }).id); x += c.w + 28; rh = Math.max(rh, c.h); }); }); select(ids); if (ids.length > 1 || (list[0].w + 40) * S.cam.z > innerWidth) flyTo(ids); else reveal(ids[0]);
+}
+const addNote = (tx, p, at) => { const it = addItem({ t: 'text', tx, aw: false, w: 320, h: 40, fs: 17, x: at ? at.x : p.x - 160, y: at ? at.y : p.y - 20 }, { keep: !!at }); if (!at) select([it.id]); return it; };
 /** 在 p 附近找一塊放得下 w×h、不會壓到別人的空位 */
 function freeSpot(w, h, p) {
   const B = [...S.items.values()].filter(i => i.t !== 'section' && i.t !== 'conn' && !hid.get(i.id)).map(rbox), Q = [...S.items.values()].filter(i => i.t === 'section' && !hid.get(i.id)).map(box), ok = (x, y) => { const n = { x: x - 14, y: y - 14, w: w + 28, h: h + 28 }; return !B.some(b => hits(b, n)) && !Q.some(b => hits(b, n) && !(n.x >= b.x && n.y >= b.y + 40 && n.x + n.w <= b.x + b.w && n.y + n.h <= b.y + b.h)); }, x0 = p.x - w / 2, y0 = p.y - h / 2; if (ok(x0, y0)) return { x: x0, y: y0 };
   for (let r = 1; r < 60; r++) for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 0], [1, -1], [-1, 1], [0, -1], [-1, -1], [1, .5], [.5, 1]]) { const x = x0 + a * r * 70, y = y0 + b * r * 70; if (ok(x, y)) return { x, y }; } return { x: x0, y: y0 };
 }
 function linkDlg(at) {
-  const f = el('textarea', { class: 'fi', id: 'lk', placeholder: 'https://…', rows: 5 }); const go = () => { const u = [...new Set(f.value.match(URLRE) || [])]; if (!u.length) return toast('沒有看到網址，請確認開頭是 https://'); d.close(); addLinks(u, at || toWorld(innerWidth / 2, innerHeight / 2 - 40)); };
-  const d = dialog({ title: '貼上網址', body: [el('label', { class: 'lb', for: 'lk' }, '一次可以貼很多個，每個變一張卡'), f, el('p', { class: 'hint' }, WEB ? 'Google 文件與雲端硬碟、Canva、YouTube 可以在卡片裡直接打開；其他網站可以抓網頁畫面，或自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。' : 'Notion、Google 文件與雲端硬碟、Canva 會直接顯示內容；Claude 作品可以在卡片裡直接操作；其他網站會做成名片，可以自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。')], foot: [btn('取消', null, () => d.close()), btn('放到白板', 'plus', go, 'pri')] }); f.focus();
+  const f = el('textarea', { class: 'fi', id: 'lk', placeholder: 'https://…', rows: 5 }); const go = () => { if (!urlsOf(f.value).length) return toast('沒有看到網址，請確認開頭是 https://'); d.close(); addText(f.value.trim(), at || toWorld(innerWidth / 2, innerHeight / 2 - 40)); };
+  const d = dialog({ title: '貼上網址', body: [el('label', { class: 'lb', for: 'lk' }, '一次可以貼很多個，每個變一張卡；整段訊息貼進來也可以，文字會留在卡片旁邊'), f, el('p', { class: 'hint' }, WEB ? 'Google 文件與雲端硬碟、Canva、YouTube 可以在卡片裡直接打開；其他網站可以抓網頁畫面，或自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。' : 'Notion、Google 文件與雲端硬碟、Canva 會直接顯示內容；Claude 作品可以在卡片裡直接操作；其他網站會做成名片，可以自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。')], foot: [btn('取消', null, () => d.close()), btn('放到白板', 'plus', go, 'pri')] }); f.focus();
 }
 
 // ───────── 連接器 ─────────
@@ -1522,7 +1569,7 @@ async function renameCard(id) { const it = get(id), n = await ask({ title: '改�
 // ───────── 放大預覽 ─────────
 const V = { id: null, draw: null };
 async function openViewer(id) {
-  const it = get(id); if (!it) return; if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
+  const it = get(id); if (!it) return; Recent.add(id); if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
   const body = el('div', {}); V.id = id; const D = dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body, onclose() { V.id = V.draw = null; } }); D.bd.addEventListener('click', e => { const r = e.target.closest('[data-row]'), a = e.target.closest('[data-act]'); if (a) { e.preventDefault(); const [k, i] = a.dataset.act.split(':'); if (k === 'view' || k === 'mon') Preview.act(id, k, i); } else if (r && !e.target.closest('a')) Preview.openRow(id, r.dataset.row); });
   if (it.t === 'image') { body.append(el('div', { class: 'pgs' }, el('img', { src: await blobUrl(it.img), alt: it.name || '圖片' }))); return; } if (WEB && NOTION.has(it.kind) && WEB.relay.on() && !Preview.live.get(id)?.load && Date.now() - (Preview.live.get(id)?.at || 0) > 6e4) Preview.want(id); const L = () => Preview.data(id), at = () => it.snap && !Preview.live.get(id)?.data && el('p', { class: 'hint' }, `這是 ${fmtDate(it.snap.at)} 的內容。要看最新的，請按「開啟原檔」。`);
   if (it.kind === 'claude' && !WEB) { const em = await cap('embed'); if (!em) return body.append('這裡沒辦法直接打開，請按「開啟原檔」。'); const n = el('div', { style: 'height:72vh', title: it.name }, el('a', { href: it.url }, '開啟作品')); body.append(n); return em.render(n, { server: 'Artifacts', tool: 'render_artifact', input: { slug: it.url } }).catch(() => { }); }
@@ -1556,11 +1603,11 @@ function openCmt(id) {
 // ───────── 卡片（可以寫長內容） ─────────
 function openDoc(id) {
   const it = get(id); if (!it) return; let view = !!it.md && isTouch, T; const ti = el('input', { class: 'fi', id: 'dt', value: it.ti || '', placeholder: '卡片標題', style: 'font-weight:700;font-size:19px' }), ta = el('textarea', { class: 'fi', id: 'dm', placeholder: '開始寫…\n\n# 大標題\n- 清單\n- [ ] 待辦\n**粗體**', style: 'height:46vh' }), pv = el('div', { class: 'doc', style: 'min-height:46vh;padding:4px 2px' }); ta.value = it.md || '';
-  const save = () => { const o = get(id); if (o && (o.ti !== ti.value.trim() || o.md !== ta.value)) act(() => upd(id, { ti: ti.value.trim(), md: ta.value })); }, later = () => { clearTimeout(T); T = setTimeout(save, 700); }; ti.oninput = ta.oninput = later;
+  const save = () => { const o = get(id); if (o && (o.ti !== ti.value.trim() || o.md !== ta.value)) act(() => upd(id, { ti: ti.value.trim(), md: ta.value })); }, later = () => { clearTimeout(T); T = setTimeout(save, 700); }, leave = e => { if (e.type !== 'pagehide' && !document.hidden) return; if ((get(id)?.md || '') !== ta.value) LS.set('draft', { b: S.bid, id, path: 'md', v: ta.value, u: Date.now() }); save(); }; ti.oninput = ta.oninput = later;
   const ins = (a, b = '') => { const s = ta.selectionStart, e = ta.selectionEnd, line = !b; const at = line ? ta.value.lastIndexOf('\n', s - 1) + 1 : s; ta.setRangeText(line ? a : a + ta.value.slice(s, e) + b, at, line ? at : e, 'end'); ta.focus(); later(); };
   const tools = el('div', { class: 'row', style: 'margin:10px 0' }, [['標題', '# '], ['清單', '- '], ['待辦', '- [ ] '], ['引用', '> ']].map(([t, a]) => el('button', { class: 'chip', onclick: () => ins(a) }, t)), el('button', { class: 'chip', onclick: () => ins('**', '**') }, '粗體')), sw = btn('', 'eye', () => { view = !view; show(); }, 'sm');
   const show = () => { ta.hidden = tools.hidden = view; pv.hidden = !view; if (view) pv.replaceChildren(ta.value.trim() ? mdView(ta.value, 2000) : el('p', {}, '還沒有內容')); sw.replaceChildren(icon(view ? 'square-pen' : 'eye'), view ? '編輯' : '看排版'); }; show();
-  dialog({ title: '卡片', wide: true, body: [el('label', { class: 'sr', for: 'dt' }, '標題'), ti, el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, tools, sw), el('label', { class: 'sr', for: 'dm' }, '內容'), ta, pv], onclose() { clearTimeout(T); save(); if (get(id) && !get(id).ti && !get(id).md) { act(() => del(id)); hello(); } } }); (it.ti ? ta : ti).focus();
+  dialog({ title: '卡片', wide: true, body: [el('label', { class: 'sr', for: 'dt' }, '標題'), ti, el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, tools, sw), el('label', { class: 'sr', for: 'dm' }, '內容'), ta, pv], onclose() { clearTimeout(T); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', leave); save(); if (get(id) && !get(id).ti && !get(id).md) { act(() => del(id)); hello(); } } }); (it.ti ? ta : ti).focus(); addEventListener('pagehide', leave); document.addEventListener('visibilitychange', leave);
 }
 
 // ───────── 簡報：一個領域就是一頁 ─────────
@@ -1623,7 +1670,7 @@ async function importPack(d) {
   // 整塊領域被搬走過也沒關係：只要裡面的相對位置沒變，就在新位置套用
   const near = (a, b) => Math.abs(a - b) < 1.5, off = g => { const [id, { from: f }] = g[0], o = get(id); return o ? [o.x - f[0], o.y - f[1]] : [0, 0]; }, same = g => { const [dx, dy] = off(g); return g.every(([id, { from: f }]) => { const i = get(id); return i && near(i.x, f[0] + dx) && near(i.y, f[1] + dy) && near(i.w, f[2]) && near(i.h, f[3]); }); }, G = (Array.isArray(d.geo) ? d.geo : []).map(Object.entries).filter(g => g.length && same(g));
   if (G.length) act(() => { for (const g of G) { const [dx, dy] = off(g); for (const [id, { to: [x, y, w, h] }] of g) upd(id, { x: x + dx, y: y + dy, w, h }); } }); for (const i of here()) Preview.redraw(i.id);
-  t.remove(); if (WEB) webMiss(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt'].includes(i.kind)).length;
+  LS.set('packed', 1); t.remove(); if (WEB) webMiss(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt'].includes(i.kind)).length;
   toast((n || m ? `已補上 ${[n && n + ' 張預覽圖', m && m + ' 張卡片的內容'].filter(Boolean).join('、')}。` : '預覽都已經是最新的。') + (no ? `還有 ${no} 張沒有預覽。` : '每張卡片都有預覽了。') + (G.length ? '放 Notion 內容的卡片有加大。' : ''), G.length ? ['還原大小', undo] : null, 12000);
 }
 function importJson() { const i = $('#pickjson'); if (WEB && isTouch) i.removeAttribute('accept'); /* 手機的檔案管理員常把 .json 認成別的類型，限制了反而選不到 */ i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app === 'lingyu-whiteboard' && (d.covers || d.snaps)) return await importPack(d); if (d.app !== 'lingyu-whiteboard' || !Array.isArray(d.items)) throw 0; const m = {}; for (const [k, u] of Object.entries(d.blobs || {})) if (/^data:image\/[\w+.-]+;base64,/.test(u)) m[k] = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); const good = d.items.filter(o => o && typeof o.id === 'string' && /^[\w-]{1,60}$/.test(o.id) && (Render[o.t] || (o.t === 'conn' && o.a && o.b))); const b = newBoard(String(d.board?.name || '匯入的白板').slice(0, 80)); b.bg = d.board?.bg || 'dots'; await openBoard(b.id); act(() => { for (const o of good) put({ ...o, ...(o.img && { img: m[o.img] || o.img }), ...(o.thumb && { thumb: m[o.thumb] || o.thumb }) }); }); undoS.length = 0; hello(); fitAll(0); toast(`已匯入 ${good.length} 個物件，放在新的白板裡。`); } catch { toast('這不是領域白板的備份檔，請選之前匯出的 .json 檔。'); } }; i.click(); }
@@ -1645,9 +1692,9 @@ async function aiWeb(id) { const it = get(id); if (!safeUrl(it.url)) return; awa
 
 // ───────── 說明、安裝、重設 ─────────
 function openHelp() { const K = [['選取 / 移動畫面', 'V / H、按住空白鍵'], ['手寫 / 螢光筆 / 擦掉', 'P / I / E'], ['便利貼 / 文字 / 圖形', 'N / T / R'], ['連線 / 樹狀圖 / 領域', 'C / M / F'], ['套索 / 雷射筆 / 留言', 'Q / L / K'], ['長出下層 / 同層', 'Tab / Enter'], ['編輯文字', 'F2 或點兩下'], ['復原 / 重做', 'Ctrl Z / Ctrl Y'], ['複製一份', 'Ctrl D 或按 Alt 拖曳'], ['群組 / 解散', 'Ctrl G / Ctrl Shift G'], ['最上層 / 最下層', 'Ctrl ] / Ctrl ['], ['尋找', 'Ctrl F'], ['看全部 / 看選取', 'Shift 1 / Shift 2'], ['關掉對齊輔助', '拖曳時按 Ctrl'], ['縮放', '滑鼠滾輪、兩指開合']]; const row = (i, t, d) => el('li', { style: 'display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)' }, icon(i), el('div', {}, el('b', {}, t), el('div', { style: 'color:var(--ink2);font-size:14px' }, d)));
-  dialog({ title: '怎麼用', wide: true, body: [el('ul', { style: 'list-style:none;margin:0 0 20px;padding:0' }, row('link', '網址變預覽卡', '在白板上直接貼上（Ctrl V）。' + (WEB ? 'Google、Canva、YouTube 可以在卡片裡直接打開' : 'Notion、Google、Canva 會顯示內容') + '；點卡片名稱就打開原檔。'), row('upload', '檔案存到雲端硬碟', '把檔案拖進白板，會上傳到你的 Google 雲端硬碟「領域白板的檔案」資料夾，卡片附上連結。' + (WEB ? '' : '每個檔案上限 16 MB。')), row('network', '樹狀圖', '選一個物件按 Tab 長出下層、按 Enter 長同層。把節點拖到別的節點上就會換位置。便利貼、卡片也能接進樹狀圖。'), row('map', '領域', '按「領域」拉一個框圈出範圍。要搬家時，按住領域的名稱拖曳，或先點一下領域再按住空白處拖，裡面的東西會一起走。按左上角的箭頭收起或展開；也可以選好東西再按「圈成一個領域」。'), row('pen-line', '手寫', '用觸控筆寫字時，手指會自動變成移動畫面。' + (WEB ? '' : '寫完選取筆跡，可以請 AI 轉成文字。')), !WEB && row('database', 'Notion 資料庫', '選取卡片後可以切換檢視、捲動內容；點某一列打開，狀態、選項和勾選可以直接改，會寫回 Notion。')), el('h3', { style: 'margin:0 0 6px;font-size:17px' }, '鍵盤快捷鍵'), el('div', { class: 'keys' }, K.map(([a, b]) => el('div', {}, a, el('kbd', {}, b))))] }); }
+  dialog({ title: '怎麼用', wide: true, body: [el('ul', { style: 'list-style:none;margin:0 0 20px;padding:0' }, row('link', '網址變預覽卡', '在白板上直接貼上（Ctrl V）。整段訊息一起貼也可以，網址變成卡片，文字留在旁邊。' + (WEB ? 'Google、Canva、YouTube 可以在卡片裡直接打開' : 'Notion、Google、Canva 會顯示內容') + '；點卡片名稱就打開原檔。'), row('hand', '手機怎麼搬東西', '手指滑動是移動畫面。想搬東西：長按不放再拖，或先點一下選起來再拖。長按後放開是選單。'), row('search', '尋找、釘選、最近打開', '按右上角的放大鏡，先看到釘選和最近打開的檔案。打字會一次找全部白板，連 Notion 的內容、資料夾裡的檔名都找得到。'), row('archive-restore', '刪錯了', '按「復原」，或到選單的「最近刪除」放回原位。刪掉的東西和整塊白板都會留 30 天。'), row('upload', '檔案存到雲端硬碟', '把檔案拖進白板，會上傳到你的 Google 雲端硬碟「領域白板的檔案」資料夾，卡片附上連結。' + (WEB ? '' : '每個檔案上限 16 MB。')), row('network', '樹狀圖', '選一個物件按 Tab 長出下層、按 Enter 長同層。把節點拖到別的節點上就會換位置。便利貼、卡片也能接進樹狀圖。'), row('map', '領域', '按「領域」拉一個框圈出範圍。要搬家時，按住領域的名稱拖曳，或先點一下領域再按住空白處拖，裡面的東西會一起走。按左上角的箭頭收起或展開；也可以選好東西再按「圈成一個領域」。'), row('pen-line', '手寫', '用觸控筆寫字時，手指會自動變成移動畫面。' + (WEB ? '' : '寫完選取筆跡，可以請 AI 轉成文字。')), !WEB && row('database', 'Notion 資料庫', '選取卡片後可以切換檢視、捲動內容；點某一列打開，狀態、選項和勾選可以直接改，會寫回 Notion。')), el('h3', { style: 'margin:0 0 6px;font-size:17px' }, '鍵盤快捷鍵'), el('div', { class: 'keys' }, K.map(([a, b]) => el('div', {}, a, el('kbd', {}, b))))] }); }
 function openInstall() { if (WEB) return webInstall(); const li = (h, ...s) => [el('h3', { style: 'margin:14px 0 4px;font-size:17px' }, h), el('ol', { style: 'margin:0;padding-left:1.4em;line-height:1.7' }, s.map(x => el('li', {}, x)))]; dialog({ title: '電腦和手機怎麼打開', body: [li('Windows', '打開 Claude 桌面版（Claude Desktop），用同一個帳號登入', '在 Artifacts（作品）裡打開「領域白板」', '右上角選單 → 安裝成 Windows App'), li('Android 手機或平板', '打開 Claude App，用同一個帳號登入', '在 Artifacts（作品）裡打開「領域白板」', '想放到桌面：用 Chrome 打開這個網址 → 右上 ⋮ → Add to Home screen（加到主畫面）'), li('任何電腦的瀏覽器', '登入 claude.ai，打開同一個連結就是同一塊白板'), el('p', { class: 'hint' }, '內容會存在你的帳號裡，換裝置打開會自動同步。沒有網路時先存在這台裝置，連上後補傳。')] }); }
-function resetDlg() { const D = dialog({ title: '清空或重設', body: [el('div', { class: 'row', style: 'flex-direction:column;align-items:stretch' }, btn('清空這塊白板的內容', 'trash-2', async () => { D.close(); if (!await confirmDlg('清空這塊白板？', `會拿掉全部 ${S.items.size} 個物件。按「復原」可以救回來。上傳到雲端硬碟的檔案不會被刪。`, '清空', true)) return; act(() => { for (const id of [...S.items.keys()]) del(id); }); selDraw(); hello(); toast('已清空', ['復原', undo], 9000); }, 'dan'), btn('清掉這台裝置的暫存，重新從雲端載入', 'refresh-cw', async () => { D.close(); if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端，現在清掉會不見。`, '還是要清', true)) return; if (!Sync.db) { if (!await confirmDlg('目前沒有連到雲端', '這台裝置上的內容會全部消失，而且不能復原。', '清掉', true)) return; } await IDB.clear(); try { for (const k of Object.keys(localStorage)) if (k.startsWith(LSP)) localStorage.removeItem(k); } catch { } location.reload(); }))] }); }
+function resetDlg() { const D = dialog({ title: '清空或重設', body: [el('div', { class: 'row', style: 'flex-direction:column;align-items:stretch' }, btn('清空這塊白板的內容', 'trash-2', async () => { D.close(); if (!await confirmDlg('清空這塊白板？', `會拿掉全部 ${S.items.size} 個物件。30 天內都能在「最近刪除」放回來。上傳到雲端硬碟的檔案不會被刪。`, '清空', true)) return; act(() => { for (const id of [...S.items.keys()]) del(id); }); selDraw(); hello(); toast('已清空', ['復原', undo], 9000); }, 'dan'), btn('清掉這台裝置的暫存，重新從雲端載入', 'refresh-cw', async () => { D.close(); if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端，現在清掉會不見。`, '還是要清', true)) return; if (!Sync.db) { if (!await confirmDlg('目前沒有連到雲端', '這台裝置上的內容會全部消失，而且不能復原。', '清掉', true)) return; } await IDB.clear(); try { for (const k of Object.keys(localStorage)) if (k.startsWith(LSP)) localStorage.removeItem(k); } catch { } location.reload(); }))] }); }
 
 // ───────── 多裝置的游標 ─────────
 let room = null, roomT = 0, roomN = 0;
@@ -1658,6 +1705,160 @@ function roomCursor(e) { if (!room?.presence || Date.now() - roomT < 120) return
 { const m = $('#mini'), go = e => { if (!miniM) return; const r = m.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 380, y = (e.clientY - r.top) / r.height * 256, w = [(x - miniM.ox) / miniM.k, (y - miniM.oy) / miniM.k]; setCam(innerWidth / 2 - w[0] * S.cam.z, innerHeight / 2 - w[1] * S.cam.z, S.cam.z); }; m.addEventListener('pointerdown', e => { m.setPointerCapture(e.pointerId); go(e); m.onpointermove = go; }); m.addEventListener('pointerup', () => { m.onpointermove = null; }); }
 
 
+// ───────── 最近刪除：刪掉的東西留 30 天，跟著帳號同步 ─────────
+//   每個被刪的物件存成一份 bin/{白板}_{物件}，同一次刪的有同樣的 g，放回去時一起回來
+const onceDocs = path => new Promise(res => { if (!Sync.db) return res(null); let un, got = null; const end = v => { clearTimeout(T); setTimeout(() => un?.(), 0); res(v); }, T = setTimeout(() => end(got), 7000); try { un = Sync.db.collection(path).onSnapshot(s => { got = s.docs; if (!s.metadata.fromCache) end(got); }, () => end(null), true); } catch { end(null); } });
+const Bin = (() => {
+  const DAYS = 30, LIFE = DAYS * 864e5, key = (b, id) => `bin/${b}_${id}`; let last = '', join = false;
+  const blank = i => ['note', 'text', 'mind'].includes(i.t) ? !(i.tx || '').trim() : i.t === 'doc' ? !(i.ti || i.md) : i.t === 'cmt' ? !i.th?.length : false;
+  function write(l) { if (!l.length) return; const d = []; for (const [k] of l) { Sync.dirty.set(k, ++Sync.ver); d.push([k, 1]); } IDB.many('dirty', d); const p = IDB.many('items', l); kick(); return p; }
+  function add(items, b = S.bid, board) {
+    if (!board && !items.some(i => !blank(i))) return; const g = join && last || uid(), at = Date.now(), bn = S.boards.get(b)?.name || board?.name || '白板'; last = g; join = false;
+    write([...items.map(i => [key(b, i.id), { g, b, bn, at, i }]), ...(board ? [[key(b, 'board'), { g, b, bn, at, bd: board }]] : [])]); return g;
+  }
+  /** 又回到白板上了（按了復原），就不用再留 */
+  async function drop(ids, b = S.bid) { const l = []; for (const id of ids) { const k = key(b, id); if (Sync.dirty.has(k) || await IDB.get('items', k)) l.push([k, undefined]); } write(l); }
+  async function all() {
+    const m = new Map(await IDB.range('items', 'bin/')), docs = await onceDocs('bin'); if (docs) { const seen = new Set(); for (const d of docs) { const k = 'bin/' + d.id; seen.add(k); if (!Sync.dirty.has(k)) m.set(k, d.data()); } for (const k of m.keys()) if (!seen.has(k) && !Sync.dirty.has(k)) { m.delete(k); IDB.del('items', k); } }
+    const old = [...m].filter(([, v]) => !(Date.now() - v.at < LIFE)).map(([k]) => k); write(old.map(k => [k, undefined])); for (const k of old) m.delete(k); return m;
+  }
+  const clean = () => { if (Date.now() - LS.get('binAt', 0) > 864e5) { LS.set('binAt', Date.now()); setTimeout(() => all().catch(() => { }), 9000); } };
+  const groups = m => { const G = new Map(); for (const [k, v] of m) { const g = G.get(v.g) || G.set(v.g, { g: v.g, b: v.b, bn: v.bn, at: v.at, keys: [], items: [] }).get(v.g); g.keys.push(k); if (v.bd) g.bd = v.bd; else if (v.i?.t) g.items.push(v.i); g.at = Math.max(g.at, v.at); } return [...G.values()].filter(g => g.bd || g.items.length).sort((a, b) => b.at - a.at); };
+  async function back(g) {
+    const ids = g.items.map(i => i.id);
+    if (g.bd) { // 整塊白板
+      const { tmp, ...b } = g.bd, wr = [], d = []; for (const i of g.items) { const k = itemKey(b.id, i.id); wr.push([k, { ...i, u: Date.now() }]); d.push([k, 1]); Sync.dirty.set(k, ++Sync.ver); } await IDB.many('items', wr); await IDB.many('dirty', d); if (b.parent && !S.boards.has(b.parent)) b.parent = null;
+      saveBoard(b); await openBoard(b.id); fitAll(0); write(g.keys.map(k => [k, undefined])); return toast(`白板「${b.name}」放回來了。`);
+    }
+    if (g.b !== S.bid && S.boards.has(g.b)) await openBoard(g.b); const away = g.b !== S.bid;
+    act(() => { txn.re = true; const set = new Set(ids); for (const i of g.items) put({ ...i, p: set.has(i.p) || get(i.p) ? i.p : null, ...(i.mp && !set.has(i.mp) && !get(i.mp) ? { mp: null } : 0) }); computeVis(); for (const i of g.items) { if (set.has(i.p) || i.t === 'conn') continue; if (i.t === 'section') adopt(i.id); else { const s = sectionAt(center(itemBox(get(i.id))), set); if (s && !s.col) setP(i.id, s.id); } } });
+    write(g.keys.map(k => [k, undefined])); hello(); const top = ids.filter(i => get(i) && !(get(i).p && ids.includes(get(i).p))); select(top); flyTo(top); toast(away ? `原本的白板「${g.bn}」已經刪掉了，先放在這塊白板上。` : '放回原位了。', ['復原', undo]);
+  }
+  async function open() {
+    const box = el('div', {}, el('p', { class: 'hint' }, '讀取中…')), foot = btn('全部清掉', 'trash-2', async () => { if (!await confirmDlg('全部清掉？', '清掉之後就真的救不回來了。', '全部清掉', true)) return; write([...m.keys()].map(k => [k, undefined])); m = new Map(); draw(); }, 'dan'), D = dialog({ title: '最近刪除', body: box, foot: [foot] }); let m = new Map(); foot.hidden = true;
+    const draw = () => { const L = groups(m); foot.hidden = !L.length; if (!L.length) return box.replaceChildren(el('div', { class: 'none' }, icon('archive-restore'), el('b', {}, '這裡是空的'), el('p', {}, `刪掉的東西會在這裡留 ${DAYS} 天。`)));
+      box.replaceChildren(el('p', { class: 'hint', style: 'margin-top:0' }, `留 ${DAYS} 天，按「放回去」就回到原本的位置。`), el('ul', { class: 'fnd' }, L.map(g => { const main = [...g.items].sort((a, b) => (b.t === 'section') - (a.t === 'section') || (b.w || 0) * (b.h || 0) - (a.w || 0) * (a.h || 0))[0], n = g.items.length, day = Math.max(1, Math.ceil((g.at + LIFE - Date.now()) / 864e5));
+        return el('li', {}, g.bd || n > 1 ? mapThumb(g.items) : thumb(main, g.b), el('div', { class: 'tx' }, el('b', {}, g.bd ? `白板「${g.bd.name}」` : `${nameOf(main)}`), el('small', {}, `${n > 1 ? `共 ${n} 個・` : ''}${g.bd ? '' : g.bn + '・'}${fmtDate(g.at)} 刪除・剩 ${day} 天`)), btn('放回去', 'archive-restore', async e => { e.currentTarget.disabled = true; D.close(); await back(g); }, 'sm pri')); }))); };
+    m = await all(); draw();
+  }
+  return { add, drop, clean, open, all, groups, back, set join(v) { join = v; }, get last() { return last; }, restore: async g => { const G = groups(await all()).find(x => x.g === g); if (G) await back(G); } };
+})();
+
+// ───────── 小圖：讓搜尋結果和清單一眼就認得 ─────────
+const thCache = new Map();
+const thSee = new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { thSee.unobserve(e.target); e.target._draw?.(); } }, { rootMargin: '200px' });
+/** 一群東西的縮小地圖 */
+function mapThumb(list) { const c = el('canvas'), d = el('div', { class: 'th' }, c); d._draw = () => { c.width = (d.clientWidth || 94) * 2; c.height = (d.clientHeight || 66) * 2; const m = miniDraw(c, list, null), g = c.getContext('2d'); if (!m) return; // 有圖的卡片直接畫上小圖
+    for (const i of list.filter(i => (i.thumb || i.img)).slice(0, 24)) blobUrl(i.thumb || i.img).then(u => { if (!u) return; const p = new Image(); p.onload = () => { const w = i.w * m.k, h = i.h * m.k, s = Math.max(w / p.naturalWidth, h / p.naturalHeight), sw = w / s, sh = h / s; g.globalAlpha = 1; g.drawImage(p, (p.naturalWidth - sw) / 2, 0, sw, sh, i.x * m.k + m.ox, i.y * m.k + m.oy, w, h); }; p.src = u; }, () => { }); }; thSee.observe(d); return d; }
+/** 一個物件的小圖。bid 是它所在的白板，list 是那塊白板的全部物件（算領域裡有什麼） */
+function thumb(it, bid = S.bid, list, big) {
+  const live = bid === S.bid ? Preview.data(it.id) : it.snap?.d, k = bid + '/' + it.id + (big ? '+' : ''), c = thCache.get(k); if (c && c._it === it && c._live === live) return c;
+  let d; if (it.t === 'section') { const L = list || (bid === S.bid ? [...S.items.values()] : []), by = new Map(L.map(i => [i.id, i])), inside = i => { for (let p = i.p, n = 0; p && n++ < 20; p = by.get(p)?.p) if (p === it.id) return true; return false; }; d = mapThumb(L.filter(i => i.id === it.id || inside(i)).map(i => ({ ...i, col: false }))); }
+  else { d = el('div', { class: 'th' }); d._draw = () => thDraw(it, d, live).catch(() => d.replaceChildren(thIcon(it))); thSee.observe(d); }
+  d._it = it; d._live = live; thCache.set(k, d); if (thCache.size > 400) thCache.delete(thCache.keys().next().value); return d;
+}
+const thIcon = it => { if (it.t !== 'card') return el('i', { class: 'thi c-' + (it.c || 'gray') }, icon(icOf(it))); const [, c, m] = KIND[it.kind] || KIND.web; return el('i', { class: 'thi', style: `background:${c};color:#fff` }, m.length === 1 ? m : icon(m)); };
+async function thDraw(it, d, live) {
+  const img = (u, bad) => { const m = el('img', { src: u, alt: '', referrerpolicy: 'no-referrer', draggable: 'false' }); m.onerror = bad || (() => d.replaceChildren(thIcon(it))); d.replaceChildren(m); };
+  const TW = d.clientWidth || 94, TH = d.clientHeight || 66, small = (node, w, h) => { const z = Math.min(TW / w, h ? TH / h : 9), b = el('div', { class: 'thm', inert: true, style: `width:${w}px;` + (h ? `height:${h}px;left:${(TW - w * z) / 2}px;top:${(TH - h * z) / 2}px;` : '') + `transform:scale(${z})` }, node); d.replaceChildren(b); };
+  const ref = it.thumb || it.img, u = ref && await blobUrl(ref); if (u) return img(u); if (live?.iu) return img(live.iu);
+  if (it.t === 'card') {
+    if (live?.md != null && it.kind === 'npg') return small(Preview.pageView(live, 14), 300); if (live?.schema) return small(Preview.dbView(it, live), 330); if (live?.files) return small(el('ul', { class: 'fl' }, live.files.slice(0, 6).map(f => el('li', {}, el('a', {}, icon('file-text'), el('span', {}, f.n))))), 220); if (live?.rows) return small(Preview.sheet(live.rows.slice(0, 8), 8), 330); if (live?.text) return small(el('div', { class: 'doc' }, mdView(live.text, 12)), 300);
+    const t = WEB?.thumbUrl(it); return t ? img(t) : d.replaceChildren(thIcon(it));
+  }
+  if (!Render[it.t] || it.t === 'cmt') return d.replaceChildren(thIcon(it)); const w = it.w || 200, h = it.h || 60, e = el('div', { class: 'it' }); e.style.cssText = `position:relative;width:${w}px;` + (autoH(it) ? '' : `height:${h}px`); Render[it.t](it, e); for (const x of e.querySelectorAll('.foldb,.addl')) x.remove(); small(e, w, Math.max(h, 20)); if (it.t === 'note') { const ed = $('.ed', e); if (ed) fitNote(it, ed); }
+}
+
+// ───────── 最近打開、釘選 ─────────
+const Recent = {
+  l: LS.get('recent', []), t: 0,
+  add(id, bid = S.bid) { if (!id) return; this.l = [{ b: bid, id, at: Date.now() }, ...this.l.filter(r => r.id !== id || r.b !== bid)].slice(0, 24); this.keep(); if (!$('#side').hidden) ui(); },
+  keep() { LS.set('recent', this.l); clearTimeout(this.t); this.t = setTimeout(() => Sync.db?.doc('meta/recent').set({ u: Date.now(), l: this.l }).catch(() => { }), 2500); },
+  /** 手機打開過的，電腦上也看得到 */
+  sync() { Sync.db.doc('meta/recent').onSnapshot(s => { const r = s.exists && s.data().l; if (!Array.isArray(r)) return; const m = new Map(); for (const x of [...r, ...this.l]) { const k = x.b + '/' + x.id; if (!(m.get(k)?.at >= x.at)) m.set(k, x); } const l = [...m.values()].sort((a, b) => b.at - a.at).slice(0, 24); if (JSON.stringify(l) !== JSON.stringify(this.l)) { this.l = l; LS.set('recent', l); if (!$('#side').hidden) ui(); } }, () => { }); },
+};
+stage.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (a && !moved && S.tool === 'select' && idAt(a)) Recent.add(idAt(a)); });
+function togglePin(id) { const it = get(id); act(() => upd(id, { pin: it.pin ? undefined : Date.now() })); selDraw(); toast(it.pin ? '已取消釘選' : '已釘選。按右上角的放大鏡，第一排就是它。', null, 3200); }
+
+// ───────── 尋找 ─────────
+const nameOf = i => (i.ti || i.tx || i.name || (i.t === 'cmt' && i.th?.[0]?.tx) || i.md || { ink: '手寫', image: '圖片', section: '未命名領域', conn: '連線', table: '表格', kanban: '看板', todo: '待辦清單', shape: '圖形', stamp: '圖章', note: '空白便利貼', mind: '空白節點', board: S.boards.get(i.ref)?.name || '子白板', card: i.url }[i.t] || '物件').replace(/\s+/g, ' ').slice(0, 80);
+const icOf = i => ({ section: 'map', note: 'sticky-note', text: 'type', shape: 'shapes', ink: 'pen-line', image: 'image', card: 'link', mind: 'network', doc: 'notebook-text', todo: 'list-checks', table: 'table', kanban: 'square-kanban', cmt: 'message-circle', board: 'layers', conn: 'spline', stamp: 'smile' }[i.t]);
+const norm = s => String(s).normalize('NFKC').toLowerCase();
+const flat = v => v == null ? '' : typeof v === 'object' ? Object.values(v).map(flat).join(' ') : /^(https?:|__)/.test(v) ? '' : String(v);
+/** 卡片裡面的內容：Notion 的欄位和內文、試算表、資料夾裡的檔名、文件文字 */
+const insideOf = d => !d ? '' : [d.md, d.text, d.rows && d.rows.map(r => Array.isArray(r) ? r.join(' ') : Object.entries(r).filter(([k]) => k !== 'url').map(([, v]) => flat(v)).join(' ')).join('\n'), d.props && flat(d.props), d.files && d.files.map(f => f.n).join('\n')].filter(Boolean).join('\n');
+const hay = new WeakMap();
+function hayOf(i, d) { const c = hay.get(i); if (c && c.d === d) return c; const own = [i.ti, i.tx, i.name, i.md, i.ds, ...(i.tags || []), ...(i.li || []).map(l => l.t), ...(i.rows || []).flat(), ...(i.cols || []).flatMap(c => [c.ti, ...c.cards.map(k => k.tx)]), ...(i.th || []).map(t => t.tx), i.t === 'board' ? S.boards.get(i.ref)?.name : '', i.kind && KIND[i.kind]?.[0]].filter(Boolean).join('\n'), ins = insideOf(d), h = { d, own, ins, n: norm(nameOf(i)), a: norm(own + '\n' + (i.url || '')), b: norm(ins) }; hay.set(i, h); return h; }
+/** 其他白板的內容：先用這台裝置存的，再在背景跟雲端要一次最新的 */
+const Others = {
+  m: new Map(), at: 0, p: null,
+  load() { if (this.p && Date.now() - this.at < 12e4) return this.p; this.at = Date.now(); return this.p = (async () => {
+    const m = new Map(); for (const [k, v] of await IDB.range('items', 'boards/')) { const b = k.split('/')[1]; (m.get(b) || m.set(b, new Map()).get(b)).set(v.id, v); } this.m = m; ui();
+    const todo = [...S.boards.keys()].filter(b => b !== S.bid); for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(async b => { const docs = await onceDocs(`boards/${b}/items`); if (!docs) return; const n = new Map(docs.map(d => [d.id, { ...d.data(), id: d.id }])), o = this.m.get(b); for (const [id, v] of o || []) if (Sync.dirty.has(itemKey(b, id)) || n.get(id)?.u === v.u) n.set(id, v); this.m.set(b, n); })); if (todo.length) ui();
+  })().catch(e => console.warn('others', e)); },
+  of(b) { return b === S.bid ? S.items : this.m.get(b) || new Map(); },
+};
+let findN = 40;
+function openSide() {
+  const s = $('#side'); if (!s.hidden) return $('#q')?.focus(); findN = 40; s.replaceChildren(el('header', {}, el('h2', {}, '尋找'), el('button', { class: 'ib', 'aria-label': '關閉', onclick: closeSide }, icon('x'))), el('div', { class: 'bd' }, el('input', { class: 'fi', id: 'q', type: 'search', enterkeyhint: 'search', placeholder: '找名稱、內容、標籤', 'aria-label': '搜尋全部白板', oninput() { findN = 40; clearTimeout(openSide.t); openSide.t = setTimeout(sideBody, 120); }, onkeydown(e) { if (e.key === 'Escape') closeSide(); if (e.key === 'Enter' && !e.isComposing) { clearTimeout(openSide.t); sideBody(); isTouch ? e.target.blur() : $('#sres .fnd .go1')?.click(); } } }), el('div', { id: 'sres' })));
+  s.hidden = false; Others.load(); sideBody(); if (!isTouch) $('#q').focus();
+}
+function closeSide() { clearTimeout(openSide.t); $('#side').hidden = true; if (S.filter) { S.filter = null; reCls(); } }
+const reCls = () => { for (const [id, e] of els) { const it = get(id); if (it) cls(it, e); } };
+function goItem(b, id) { if (small()) closeSide(); if (b !== S.bid) return openBoard(b, id); if (!get(id)) return; flyTo([id]); setTimeout(() => select([id]), 30); }
+const openLink = (it, b, cls = 'ib') => safeUrl(it.url) && el('a', { class: cls + ' op', href: it.url, target: '_blank', rel: 'noopener', 'aria-label': '開啟原檔：' + nameOf(it), title: '開啟原檔', onclick: () => Recent.add(it.id, b) }, icon('external-link'));
+/** 標出找到的字，前後各留一點 */
+function snippet(text, q) { const t = text.replace(/\s+/g, ' '), i = norm(t).indexOf(q); if (i < 0) return null; const a = Math.max(0, i - 14); return [a ? '…' : '', t.slice(a, i), el('mark', {}, t.slice(i, i + q.length)), t.slice(i + q.length, i + q.length + 40)]; }
+function sideBody() {
+  const q = norm($('#q')?.value.trim() || ''), R = $('#sres'); if (!R) return; const h3 = (t, x) => el('h3', {}, t, x && el('span', {}, x)), T = q.split(/\s+/).filter(Boolean);
+  const pathOf = (i, m) => { const o = []; for (let p = i.p, n = 0; p && m.get(p) && n++ < 6; p = m.get(p).p) o.push(m.get(p).ti || '未命名領域'); return o.join(' ‹ '); };
+  if (T.length) {
+    const all = T.every(Boolean), blocks = []; let total = 0, left = findN;
+    for (const b of [S.bid, ...[...S.boards.keys()].filter(b => b !== S.bid)]) {
+      const M = Others.of(b), L = [...M.values()], res = [], used = new Set(), put1 = (i, why, k) => { if (used.has(i.id) || i.t === 'conn') return; used.add(i.id); res.push([i, why, k]); };
+      const hit = L.map(i => [i, hayOf(i, b === S.bid ? Preview.data(i.id) : i.snap?.d)]), kids = id => L.filter(i => { for (let p = i.p, n = 0; p && n++ < 20; p = M.get(p)?.p) if (p === id) return true; return false; });
+      const byName = hit.filter(([, h]) => T.every(t => h.n.includes(t))); for (const [i] of byName.filter(([i]) => i.t === 'section')) { put1(i, null, 0); for (const k of kids(i.id).sort((a, b) => a.y - b.y || a.x - b.x)) put1(k, null, 1); } for (const [i] of byName) put1(i, null, 0);
+      for (const [i, h] of hit) if (T.every(t => h.a.includes(t) || h.b.includes(t))) put1(i, h, 0); const bname = b !== S.bid && T.every(t => norm(S.boards.get(b).name).includes(t)); if (!res.length && !bname) continue; total += res.length;
+      const show = res.slice(0, Math.max(0, left)); left -= show.length; if (b !== S.bid) blocks.push(el('h3', {}, el('button', { class: 'bl', onclick: () => { if (small()) closeSide(); openBoard(b); } }, icon('layers'), '白板「' + S.boards.get(b).name + '」', icon('chevron-right'))));
+      if (show.length) blocks.push(el('ul', { class: 'fnd' }, show.map(([i, h, k]) => { const s = h && (snippet(h.own, T[0]) || snippet(h.ins, T[0])), p = pathOf(i, M); return el('li', { class: k ? 'k' : '' }, el('button', { class: 'go1', onclick: () => goItem(b, i.id) }, thumb(i, b, L), el('span', { class: 'tx' }, el('b', {}, nameOf(i)), el('small', {}, s || (i.t === 'section' ? '領域' + (p ? '・在「' + p + '」' : '') : p || '不在領域裡')))), openLink(i, b)); })));
+    }
+    const wait = !Others.m.size && S.boards.size > 1; R.replaceChildren(el('p', { class: 'hint' }, total ? `找到 ${total} 個` : wait ? '正在找其他白板…' : '沒有找到。換個比較短的字試試看。'), ...blocks, total > findN ? btn(`再看 ${Math.min(40, total - findN)} 個`, 'chevron-down', () => { findN += 40; sideBody(); }) : ''); return;
+  }
+  const tile = (b, i) => el('div', { class: 'tl1' }, el('button', { onclick: () => goItem(b, i.id), title: nameOf(i) }, thumb(i, b, [...Others.of(b).values()], true), el('b', {}, nameOf(i))), openLink(i, b, '')), pins = []; for (const b of S.boards.keys()) for (const i of Others.of(b).values()) if (i.pin) pins.push([b, i]); pins.sort((a, b) => b[1].pin - a[1].pin);
+  const rec = Recent.l.map(r => [r.b, S.boards.has(r.b) && Others.of(r.b).get(r.id)]).filter(r => r[1] && !r[1].pin).slice(0, 6), row = (i, d) => { const n = closure([i.id]).size - 1; return el('li', { class: 'c-' + (i.c || 'gray'), style: `padding-left:${d * 18}px` }, el('button', { onclick: () => goItem(S.bid, i.id) }, icon('map'), el('span', {}, nameOf(i)), n > 0 && el('small', {}, n))); };
+  const secs = [], go = (p, d) => { for (const i of [...S.items.values()].filter(i => i.t === 'section' && (get(i.p) ? i.p : null) === p).sort((a, b) => a.y - b.y || a.x - b.x)) { secs.push(row(i, d)); go(i.id, d + 1); } }; go(null, 0); const tags = [...new Set([...S.items.values()].flatMap(i => i.tags || []))].sort();
+  R.replaceChildren(...[pins.length > 0 && h3('釘選'), pins.length > 0 && el('div', { class: 'tls' }, pins.slice(0, 12).map(p => tile(...p))), h3('最近打開'), rec.length ? el('div', { class: 'tls' }, rec.map(p => tile(...p))) : el('p', { class: 'hint' }, '打開過的檔案會出現在這裡。常用的可以長按卡片（電腦按右鍵），選「釘選」。'),
+  h3('領域'), secs.length ? el('ul', { class: 'lst' }, secs) : el('p', { class: 'hint' }, '還沒有領域。選幾個物件按「圈成一個領域」，或用工具列的「領域」拉一塊。'), secs.length > 0 && el('div', { class: 'row', style: 'margin-top:8px' }, btn('全部收起', 'minimize-2', () => collapseAll(true), 'sm'), btn('全部展開', 'maximize-2', () => collapseAll(false), 'sm')), tags.length > 0 && h3('標籤'), tags.length > 0 && el('div', { class: 'row' }, tags.map(t => el('button', { class: 'chip', 'aria-pressed': String(S.filter === t), onclick() { S.filter = S.filter === t ? null : t; reCls(); sideBody(); } }, '#' + t)))].filter(Boolean));
+}
+
+// ───────── 外觀與文字大小 ─────────
+function lookBody() {
+  const box = el('div', { class: 'look' }), draw = () => box.replaceChildren(el('div', { class: 'lb' }, '顏色'), el('div', { class: 'seg' }, [['light', '淺色'], ['dark', '深色'], ['', isTouch ? '跟手機' : '跟電腦']].map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String((LOOK.theme || '') === k), onclick() { applyLook({ theme: k || undefined }); draw(); } }, el('i', { class: 'pv ' + (k || 'auto') }, el('i')), t))),
+    el('div', { class: 'lb' }, '文字大小'), el('div', { class: 'seg' }, [[1, '標準'], [1.15, '大'], [1.3, '特大']].map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String((LOOK.fs || 1) === k), onclick() { applyLook({ fs: k === 1 ? undefined : k }); placeBar(); draw(); } }, el('b', { style: `font-size:${20 * k}px` }, '字'), t))), el('p', { class: 'hint', style: 'margin:0' }, '按鈕、選單、搜尋和卡片名稱會跟著變大。只影響這台裝置，手機和電腦可以選不一樣的。')); draw(); return box;
+}
+const openLook = () => dialog({ title: '外觀與文字大小', body: lookBody() });
+
+// ───────── 加東西、更多工具 ─────────
+const addAt = (w, h) => { const q = freeSpot(w, h, toWorld(innerWidth / 2, innerHeight / 2 - 30)); return { x: q.x + w / 2, y: q.y + h / 2 }; };
+const pickImages = () => { const p = toWorld(innerWidth / 2, innerHeight / 2 - 30), i = $('#pickimg'); i.onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) addFiles([f], p, true); }; i.click(); };
+const TILE = {
+  link: ['link', '網址', 'blue', () => linkDlg()], file: ['upload', '檔案', 'green', () => pickFiles()], image: ['image', '圖片', 'pink', () => pickImages()],
+  notion: ['database', 'Notion', 'black', () => openPicker('notion')], drive: ['folder', '雲端硬碟', 'green', () => openPicker('drive')], canva: ['palette', 'Canva', 'purple', () => openPicker('canva')],
+  text: ['type', '文字', 'black', () => setTool('text')], shape: ['shapes', '圖形', 'blue', () => setTool('shape')], conn: ['spline', '連線', 'gray', () => setTool('conn')], mind: ['network', '樹狀圖', 'teal', () => setTool('mind')], section: ['map', '領域', 'orange', () => setTool('section')],
+  doc: ['notebook-text', '卡片', 'teal', () => { const p = addAt(300, 200), it = addItem({ t: 'doc', ti: '', md: '', c: 'teal', x: p.x - 150, y: p.y - 100, w: 300, h: 200 }); openDoc(it.id); }],
+  todo: ['list-checks', '待辦', 'green', () => { const p = addAt(280, 150), it = addItem({ t: 'todo', ti: '待辦清單', li: [{ t: '', d: false }], x: p.x - 140, y: p.y - 90, w: 280, h: 150 }); startEdit(it.id, 'li.0.t'); }],
+  table: ['table', '表格', 'blue', () => { const p = addAt(440, 120); addItem({ t: 'table', c: 'blue', rows: [['', '', ''], ['', '', ''], ['', '', '']], x: p.x - 220, y: p.y - 70, w: 440, h: 120 }); }],
+  kanban: ['square-kanban', '看板', 'orange', () => { const p = addAt(700, 160); addItem({ t: 'kanban', ti: '看板', cols: [{ ti: '要做', c: 'red', cards: [] }, { ti: '進行中', c: 'yellow', cards: [] }, { ti: '完成', c: 'green', cards: [] }], x: p.x - 350, y: p.y - 80, w: 700, h: 160 }); }],
+  board: ['layers', '子白板', 'blue', async () => { const n = await ask({ title: '新增子白板', label: '名稱', hint: '子白板是放在這塊白板裡的另一塊白板，點兩下就能進去。' }); if (n) { const p = addAt(320, 230), b = newBoard(n, false, S.bid); addItem({ t: 'board', ref: b.id, x: p.x - 160, y: p.y - 115, w: 320, h: 230 }); } }],
+  tpl: ['layout-template', '範本', 'purple', () => openTemplates()], stamp: ['smile', '圖章', 'yellow', () => setTool('stamp')], cmt: ['message-circle', '留言', 'orange', () => setTool('cmt')],
+  hand: ['hand', '移動畫面', 'gray', () => setTool('hand')], lasso: ['lasso', '套索圈選', 'black', () => setTool('lasso')], laser: ['zap', '雷射筆', 'red', () => setTool('laser')], timer: ['timer', '計時器', 'teal', () => timerDlg()], vote: ['vote', '投票', 'blue', () => setTool('vote')], pres: ['presentation', '簡報', 'green', () => startPresent()], ai: ['sparkles', 'AI 幫忙', 'purple', () => aiDlg()],
+};
+const tiles = (...k) => ({ node: el('div', { class: 'tiles' }, k.filter(Boolean).map(n => { const [i, t, c, f] = TILE[n]; return el('button', { class: 'ib c-' + c, onclick() { closeMenu(); f(); } }, icon(i), t); })) });
+/** 電腦的「更多」 */
+const insertMenu = at => menu([!WEB && { h: '從你的帳號帶進來' }, !WEB && tiles('notion', 'drive', 'canva'), { h: '物件' }, tiles('doc', 'todo', 'table', 'kanban', 'board', 'image', 'tpl', 'stamp', 'cmt'), { h: '工具' }, tiles('lasso', 'laser', 'timer', 'vote', 'pres', !WEB && 'ai')], at);
+/** 手機的「加入」和「更多」：全部的工具都在這兩格裡 */
+const addMenu = at => menu([{ h: '放進來' }, tiles('link', 'file', 'image', ...(WEB ? [] : ['notion', 'drive', 'canva'])), { h: '畫出來' }, tiles('section', 'text', 'shape', 'conn', 'mind'), { h: '做一個' }, tiles('doc', 'todo', 'table', 'kanban', 'board', 'tpl', 'stamp', 'cmt')], at);
+const toolMenu = at => menu([tiles('hand', 'lasso', 'laser', 'timer', 'vote', 'pres', !WEB && 'ai'), '-', { i: 'redo-2', t: '重做', off: !redoS.length, f: redo }, { i: 'archive-restore', t: '最近刪除', s: '刪掉的東西留 30 天', f: () => Bin.open() }, { i: 'sun-moon', t: '外觀與文字大小', f: openLook }], at);
 // ───────── 線上版專用：登入、同步、設定、更新、嵌入預覽 ─────────
 WEB.putBlob = (k, b) => IDB.set('blobs', k, b);
 const REPO = 'https://github.com/kamaJe122/kamaje122.github.io/tree/main/whiteboard';
@@ -1696,7 +1897,7 @@ async function webAdopt() {
   if (WEB.ns === 'guest') return; await adoptFrom('guest'); if (WEB.old) try { await adoptFrom(WEB.old); WEB.oldDone(); } catch (e) { console.warn('adopt', e); /* 沒網路就留著，下次開啟再搬 */ }
 }
 async function adoptFrom(src) {
-  const isOld = src !== 'guest', G = mkIDB('km-whiteboard-' + src); let bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  const isOld = src !== 'guest', G = mkIDB('km-whiteboard-' + src); let bs = await G.range('boards', ''), its = await G.range('items', 'boards/'); if (!its.length) return;
   const skip = new Set(); if (isOld) { await WEB.ready; const has = new Set(its.map(([k]) => k.split('/')[1])); bs = bs.filter(([k]) => has.has(k)); /* 沒在這台打開過的白板，留給有完整內容的那台搬 */ for (const [k] of bs) if (await WEB.hasBoard(k === 'main' ? 'main-' + src.slice(0, 6) : k)) skip.add(k); bs = bs.filter(([k]) => !skip.has(k)); its = its.filter(([k]) => !skip.has(k.split('/')[1])); } // 另一台裝置已經搬過的白板就不再搬，免得蓋掉新的內容
   const mine = new Set((await IDB.range('boards', '')).map(([k]) => k)), ref = {}, A = await cap('assets'), blobs = new Map(await G.range('blobs', ''));
   for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!/^(lb|fb):/.test(k)) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
@@ -1714,8 +1915,11 @@ async function webCover(id) {
 }
 /** 有好幾張卡片沒有預覽時，把「匯入預覽包」直接放在畫面上 */
 function webMiss() {
-  const L = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && ['canva', 'claude', 'notion', 'ndb', 'npg', 'gfolder'].includes(i.kind) && !Preview.data(i.id) && !(NOTION.has(i.kind) && WEB.relay.on())), k = S.bid + ':' + L.length, m = $('#miss'), show = L.length > 2 && S.loaded && !S.present && LS.get('missNo') !== k; if (!show) return m?.remove(); if (m?.dataset.k === k) return;
-  const n = el('div', { id: 'miss', class: 'pn', 'data-k': k }, icon('image'), el('span', {}, `${L.length} 張卡片沒有預覽`), btn('匯入預覽包', 'upload', importJson, 'pri sm'), el('button', { class: 'ib', 'aria-label': '先不要', onclick: () => { LS.set('missNo', k); n.remove(); } }, icon('x'))); m ? m.replaceWith(n) : document.body.append(n);
+  const L = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && ['canva', 'claude', 'notion', 'ndb', 'npg', 'gfolder'].includes(i.kind) && !Preview.data(i.id) && !(NOTION.has(i.kind) && WEB.relay.on())), pk = !!LS.get('packed') || [...S.items.values()].some(i => i.pk), k = S.bid + ':' + L.length, m = $('#miss'), show = L.length > (pk ? 0 : 2) && S.loaded && !S.present && LS.get('missNo') !== k; if (!show) return m?.remove(); if (m?.dataset.k === k) return;
+  const x = el('button', { class: 'ib', 'aria-label': '先不要', onclick: () => { LS.set('missNo', k); n.remove(); } }, icon('x')), n = el('div', { id: 'miss', class: 'pn', 'data-k': k }); m ? m.replaceWith(n) : document.body.append(n);
+  if (!pk) return n.append(icon('image'), el('span', {}, `${L.length} 張卡片沒有預覽`), btn('匯入預覽包', 'upload', importJson, 'pri sm'), x);
+  // 匯入過預覽包之後，剩下的是新加的卡片：一張一張選截圖就好
+  let i = 0; const go = () => { flyTo([L[i].id]); select([L[i].id]); }, draw = () => n.replaceChildren(el('button', { class: 'nm', title: nameOf(L[i]), onclick: go }, `「${nameOf(L[i])}」還沒有圖`), btn('放封面圖', 'image', () => { const id = L[i].id; go(); pickCover(id); }, 'pri sm'), L.length > 1 ? tb(`下一張（共 ${L.length} 張）`, 'chevron-right', () => { i = (i + 1) % L.length; draw(); go(); }) : '', x); draw();
 }
 function webReady() {
   setInterval(() => document.hidden || webMiss(), 3000);
@@ -1728,7 +1932,7 @@ function webHello(h, b) {
 }
 function webMenu(at) {
   menu([!WEB.user && { i: 'users', t: '用 Google 登入', s: '換裝置也看得到同一塊白板', f: webSignIn }, WEB.canInstall && { i: 'monitor-down', t: '安裝成 App', s: '桌面會多一個圖示', f: () => WEB.install() }, { i: 'monitor-down', t: '電腦和手機怎麼打開', f: openInstall }, '-', { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'timer', t: '計時器', f: timerDlg }, '-',
-    { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: webExport }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'list-checks', t: '設定', s: '帳號、隱私、資料、更新', f: () => webSettings() }, { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }], at);
+    { i: 'archive-restore', t: '最近刪除', s: '刪掉的東西留 30 天', f: () => Bin.open() }, { i: 'sun-moon', t: '外觀與文字大小', s: '淺色、深色、字放大', f: openLook }, { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: webExport }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'list-checks', t: '設定', s: '帳號、隱私、資料、更新', f: () => webSettings() }, { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }], at);
 }
 const webExport = () => menu([{ i: 'image', t: '整塊白板存成 PNG', f: () => exportImg('png') }, { i: 'file-text', t: '整塊白板存成 PDF', f: () => exportImg('pdf') }, { i: 'files', t: '備份這塊白板（JSON）', f: exportJson }], $('#tr'));
 
@@ -1756,10 +1960,10 @@ function webSettings(open) {
   const tog = (t, on, fn) => el('label', { class: 'tg' }, el('input', { type: 'checkbox', ...(on ? { checked: true } : 0), onchange: e => fn(e.target.checked) }), t), st = { ok: '全部已同步', busy: '同步中', err: '等待同步', local: '只存在這台裝置' }[Sync.state], upd = el('span', {}, newVer ? `有新版本 ${newVer.version}` : `目前是 ${WEB.version}`);
   const D = dialog({ title: '設定', body: [
     sec('acct', 'users', '帳號', u ? st : '還沒登入', u ? [el('p', {}, '目前登入：', el('b', {}, u.email || u.displayName || 'Google 帳號')), el('p', { class: 'hint' }, '用同一個 Google 帳號在別的裝置登入，就會看到同一份白板。'), row(btn(WEB.hasDrive() ? '雲端硬碟已連線' : '連接雲端硬碟', 'folder', async e => { if (await webDrive()) toast('雲端硬碟已連線'); }), btn('登出', 'lock-open', async () => { if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端。登出後要再登入同一個帳號才會補傳。`, '還是登出')) return; if (!Sync.dirty.size && !(await IDB.range('blobs', 'up:')).length) await IDB.clear().catch(() => { }); WEB.signOut(); } /* 都存到雲端了，就不在這台裝置留資料 */))] : [el('p', {}, '登入後，白板會存在你的帳號裡，換手機、換電腦都在。'), row(btn('用 Google 登入', 'users', webSignIn, 'pri'))]),
-    sec('gen', 'grid-3x3', '一般', '底紋、對齊、滾輪', tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
+    sec('gen', 'sun-moon', '一般', '深色、文字大小、對齊', lookBody(), el('div', { class: 'lb', style: 'margin-top:18px' }, '操作'), tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
     sec('notion', 'database', 'Notion 自動更新', WEB.relay.on() ? '已開啟' : '還沒開', el('p', {}, WEB.relay.on() ? 'Notion 卡片打開時、切回來時、還有每 5 分鐘會自動更新；新貼上的網頁也會自己抓封面。' : '開啟之後，Notion 卡片會自己顯示最新的欄位和內容，新貼上的網頁也會自己抓封面。免費，設定一次就好。'), row(btn(WEB.relay.on() ? '檢查與設定' : '開始設定', 'refresh-cw', () => { D.close(); u ? WEB.relay.open() : webSignIn(); }, WEB.relay.on() ? '' : 'pri'))),
     sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, 'Notion 自動更新用的是你自己 Google 帳號裡的轉接站，金鑰只存在那裡，不會放進白板或備份檔。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
-    sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
+    sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('最近刪除', 'archive-restore', () => { D.close(); Bin.open(); }), btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
     sec('upd', 'refresh-cw', '更新', upd, el('p', {}, '開啟時會自動檢查新版本，更新不會動到你的白板。'), row(btn(newVer ? '立即更新' : '檢查更新', 'refresh-cw', () => newVer ? WEB.update() : webUpdate(true)))),
     sec('about', 'circle-question-mark', '關於', 'KM 領域白板', el('p', {}, `KM 領域白板 ${WEB.version}`), row(el('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, icon('external-link'), '在 GitHub 看程式'), btn('怎麼用', 'circle-question-mark', () => { D.close(); openHelp(); })))] });
 }

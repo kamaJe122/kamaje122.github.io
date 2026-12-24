@@ -46,6 +46,15 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(LSP + k); return v
 const savePrefs = () => LS.set('prefs', { pen: S.pen, hl: S.hl, shape: S.shape, shapeC: S.shapeC, noteC: S.noteC, secC: S.secC, conn: S.conn, snap: S.snap, gridSnap: S.gridSnap, sheet: S.sheet, penOnly: S.penOnly, smart: S.smart });
 Object.assign(S, LS.get('prefs', {}));
 
+// ───────── 外觀：淺色／深色、文字大小。每台裝置各自記，換帳號也不會跑掉 ─────────
+const LOOK = (() => { try { return JSON.parse(localStorage.getItem('lywb.look')) || {}; } catch { return {}; } })(); let hostTheme = document.documentElement.dataset.theme;
+function applyLook(p) {
+  if (p) { Object.assign(LOOK, p); try { localStorage.setItem('lywb.look', JSON.stringify(LOOK)); } catch { } }
+  const r = document.documentElement, t = LOOK.theme || hostTheme; if (t) { if (r.dataset.theme !== t) r.dataset.theme = t; } else delete r.dataset.theme;
+  r.style.setProperty('--fs', LOOK.fs || 1); const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches; $('meta[name="theme-color"]')?.setAttribute('content', dark ? '#11181a' : '#edf2ee');
+}
+applyLook(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => applyLook());
+
 // ───────── 這台裝置的資料庫（IndexedDB，打不開時改放記憶體） ─────────
 const mkIDB = name => {
   let dbp; const mem = {};
@@ -92,7 +101,7 @@ function begin() { if (!depth++) txn = new Map(); }
 function commit() {
   if (!depth || --depth) return;
   const ch = []; for (const [id, b] of txn) { const a = get(id) || null; if (a !== b) ch.push([id, b, a]); }
-  txn = null; if (!ch.length) return;
+  const nb = ch.nb = txn.nb; ch.re = txn.re; txn = null; if (!ch.length) return; if (!nb) Bin.add(ch.filter(c => !c[2]).map(c => c[1]));
   undoS.push(ch); if (undoS.length > 300) undoS.shift(); redoS.length = 0; persist(ch.map(c => c[0])); ui();
 }
 function rollback() { if (!txn) return; for (const [id, b] of txn) raw(id, b); txn = null; depth = 0; }
@@ -105,6 +114,7 @@ function quiet(id, patch) {
 function hist(from, to, i) {
   if (txn) return; const ch = from.pop(); if (!ch) return;
   for (const c of ch) { const t = c[i]; raw(c[0], t ? { ...t, u: Date.now() } : null); if (!t) S.sel.delete(c[0]); }
+  const gone = ch.filter(c => !c[i] && c[3 - i]).map(c => c[3 - i]), back = ch.filter(c => c[i] && !c[3 - i]).map(c => c[0]); if (from === redoS && !ch.nb || ch.re) Bin.add(gone); if (back.length) Bin.drop(back);
   to.push(ch); persist(ch.map(c => c[0])); ui();
 }
 const undo = () => { stopEdit(); hist(undoS, redoS, 1); }, redo = () => hist(redoS, undoS, 2);
@@ -124,6 +134,7 @@ function ensureBoard() {
 function saveBoard(b) { b.u = Date.now(); S.boards.set(b.id, b); IDB.set('boards', b.id, b); const k = boardKey(b.id); Sync.dirty.set(k, ++Sync.ver); IDB.set('dirty', k, 1); kick(); }
 let kickT; const kick = (ms = 500) => { clearTimeout(kickT); kickT = setTimeout(flush, ms); setSync(); };
 async function bodyOf(k) {
+  if (k.startsWith('bin/')) return (await IDB.get('items', k)) || null;
   const [, b, , id] = k.split('/');
   if (!id) { const o = S.boards.get(b); if (!o) return null; const { tmp, ...r } = o; return r; }
   return b === S.bid ? (get(id) || null) : (await IDB.get('items', k)) || null;
@@ -142,6 +153,7 @@ async function flush() {
         if (Sync.dirty.get(k) === v) { Sync.dirty.delete(k); IDB.del('dirty', k); }
         fails = 0; Sync.err = '';
       } catch (e) {
+        if (k.startsWith('bin/') && !/unavail|network|offline|deadline|permission|resource/.test(e?.code || '')) { Sync.dirty.delete(k); IDB.del('dirty', k); return; } // 「最近刪除」存不上雲端就只留在這台，不要卡住其他同步
         fails++; Sync.err = e?.code || 'error'; if (WEB) webSyncErr(e);
         if (e?.code === 'quota_exceeded' && fails === 1) toast('雲端同步空間滿了。新的內容先存在這台裝置，刪掉不用的白板後會自動補上。');
         await new Promise(r => setTimeout(r, Math.min(60000, 2000 * 2 ** Math.min(fails, 5))));
@@ -160,7 +172,7 @@ function applyRemote(docs, cached) {
   }
   if (!cached) for (const id of [...S.items.keys()]) { const k = itemKey(S.bid, id); if (!seen.has(id) && !Sync.dirty.has(k) && !txn?.has(id)) { if (Date.now() - get(id).u < 3000) { again = true; continue; } Preview.drop(id); raw(id, null); S.sel.delete(id); wr.push([k, undefined]); } }
   if (wr.length) { IDB.many('items', wr); ui(); } clearTimeout(applyRemote.t); if (again) applyRemote.t = setTimeout(() => S.bid === bid && applyRemote(docs, cached), 3200);
-  if (S.needFit && S.items.size) { S.needFit = false; fitAll(0); }
+  if (S.goto && get(S.goto)) { const g = S.goto; S.goto = null; S.needFit = false; flyTo([g], 0); select([g]); } else if (S.needFit && S.items.size) { S.needFit = false; fitAll(0); }
 }
 function subItems() {
   Sync.unItems?.(); Sync.unItems = null; Sync.live = false; if (!Sync.db) return; const bid = S.bid;
@@ -184,7 +196,7 @@ async function startSync() {
     ui();
   }, e => { Sync.err = e.code; setSync(); if (WEB) webSyncErr(e); });
   db.doc('meta/settings').onSnapshot(s => { if (s.exists) S.settings = { ...s.data() }; if (WEB) WEB.relay.wake(); }, () => { });
-  subItems(); flush();
+  Recent.sync(); Bin.clean(); subItems(); flush();
 }
 function newBoard(name, tmp, parent) { const b = { id: tmp ? 'main' : uid(), name, parent: parent || null, bg: 'dots', u: Date.now() }; S.boards.set(b.id, b); if (tmp) b.tmp = true; else saveBoard(b); return b; }
 async function openBoard(id, focus) {
@@ -195,7 +207,7 @@ async function openBoard(id, focus) {
   for (const [k, v] of await IDB.range('items', `boards/${id}/items/`)) { const i = k.split('/')[3]; S.items.set(i, v); touched.add(i); }
   if (S.bid !== id) return;
   structural = true; const c = LS.get('cam.' + id, null);
-  if (focus && get(focus)) flyTo([focus], 0); else if (c) S.cam = c; else if (S.items.size) fitAll(0); else { S.needFit = true; S.cam = { x: innerWidth / 2 - 480, y: innerHeight / 2 - 480, z: 1 }; }
+  S.goto = null; if (focus && get(focus)) { flyTo([focus], 0); select([focus]); } else if (focus) { S.goto = focus; if (c) S.cam = c; } else if (c) S.cam = c; else if (S.items.size) fitAll(0); else { S.needFit = true; S.cam = { x: innerWidth / 2 - 480, y: innerHeight / 2 - 480, z: 1 }; }
   camDirty = true; subItems(); hello(); ui(); wake(); roomJoin();
 }
 const saveCam = () => S.bid && LS.set('cam.' + S.bid, S.cam);
@@ -204,7 +216,7 @@ async function boot() {
   for (const [, b] of await IDB.range('boards', '')) S.boards.set(b.id, b);
   for (const [k] of await IDB.range('dirty', '')) Sync.dirty.set(k, ++Sync.ver);
   const last = LS.get('last'); if (!S.boards.size) newBoard('我的白板', true);
-  await openBoard(S.boards.has(last) ? last : [...S.boards.keys()][0]);
+  await openBoard(S.boards.has(last) ? last : [...S.boards.keys()][0]); draftBack();
   if (WEB) webReady();
   startSync();
 }
@@ -216,7 +228,7 @@ const cap = n => caps[n] ||= (async () => { try { return window.claude?.use ? aw
 
 // ───────── 提示、對話框、選單 ─────────
 function toast(msg, act, ms = 5200) {
-  const t = el('div', { class: 'tst' }, el('span', {}, msg)); if (act) t.append(el('button', { onclick() { t.remove(); act[1](); } }, act[0]));
+  const t = el('div', { class: 'tst' }, el('span', {}, msg)); for (const a of act ? Array.isArray(act[0]) ? act : [act] : []) t.append(el('button', { onclick() { t.remove(); a[1](); } }, a[0]));
   const box = $('#toast'); for (const o of [...box.children]) if (o.firstChild.textContent === msg) o.remove(); while (box.children.length > 1) box.firstChild.remove(); box.append(t); setTimeout(() => t.remove(), ms); return t;
 }
 function dialog({ title, body, foot, wide, onclose, link }) {

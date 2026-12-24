@@ -36,7 +36,7 @@ async function webAdopt() {
   if (WEB.ns === 'guest') return; await adoptFrom('guest'); if (WEB.old) try { await adoptFrom(WEB.old); WEB.oldDone(); } catch (e) { console.warn('adopt', e); /* 沒網路就留著，下次開啟再搬 */ }
 }
 async function adoptFrom(src) {
-  const isOld = src !== 'guest', G = mkIDB('km-whiteboard-' + src); let bs = await G.range('boards', ''), its = await G.range('items', ''); if (!its.length) return;
+  const isOld = src !== 'guest', G = mkIDB('km-whiteboard-' + src); let bs = await G.range('boards', ''), its = await G.range('items', 'boards/'); if (!its.length) return;
   const skip = new Set(); if (isOld) { await WEB.ready; const has = new Set(its.map(([k]) => k.split('/')[1])); bs = bs.filter(([k]) => has.has(k)); /* 沒在這台打開過的白板，留給有完整內容的那台搬 */ for (const [k] of bs) if (await WEB.hasBoard(k === 'main' ? 'main-' + src.slice(0, 6) : k)) skip.add(k); bs = bs.filter(([k]) => !skip.has(k)); its = its.filter(([k]) => !skip.has(k.split('/')[1])); } // 另一台裝置已經搬過的白板就不再搬，免得蓋掉新的內容
   const mine = new Set((await IDB.range('boards', '')).map(([k]) => k)), ref = {}, A = await cap('assets'), blobs = new Map(await G.range('blobs', ''));
   for (const [k, b] of blobs) { if (k.startsWith('up:')) { await IDB.set('blobs', k, b); continue; } if (!/^(lb|fb):/.test(k)) continue; try { ref[k] = A ? (await A.upload(b)).id : k; } catch { ref[k] = k; } if (ref[k] === k) await IDB.set('blobs', k, b); }
@@ -54,8 +54,11 @@ async function webCover(id) {
 }
 /** 有好幾張卡片沒有預覽時，把「匯入預覽包」直接放在畫面上 */
 function webMiss() {
-  const L = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && ['canva', 'claude', 'notion', 'ndb', 'npg', 'gfolder'].includes(i.kind) && !Preview.data(i.id) && !(NOTION.has(i.kind) && WEB.relay.on())), k = S.bid + ':' + L.length, m = $('#miss'), show = L.length > 2 && S.loaded && !S.present && LS.get('missNo') !== k; if (!show) return m?.remove(); if (m?.dataset.k === k) return;
-  const n = el('div', { id: 'miss', class: 'pn', 'data-k': k }, icon('image'), el('span', {}, `${L.length} 張卡片沒有預覽`), btn('匯入預覽包', 'upload', importJson, 'pri sm'), el('button', { class: 'ib', 'aria-label': '先不要', onclick: () => { LS.set('missNo', k); n.remove(); } }, icon('x'))); m ? m.replaceWith(n) : document.body.append(n);
+  const L = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && ['canva', 'claude', 'notion', 'ndb', 'npg', 'gfolder'].includes(i.kind) && !Preview.data(i.id) && !(NOTION.has(i.kind) && WEB.relay.on())), pk = !!LS.get('packed') || [...S.items.values()].some(i => i.pk), k = S.bid + ':' + L.length, m = $('#miss'), show = L.length > (pk ? 0 : 2) && S.loaded && !S.present && LS.get('missNo') !== k; if (!show) return m?.remove(); if (m?.dataset.k === k) return;
+  const x = el('button', { class: 'ib', 'aria-label': '先不要', onclick: () => { LS.set('missNo', k); n.remove(); } }, icon('x')), n = el('div', { id: 'miss', class: 'pn', 'data-k': k }); m ? m.replaceWith(n) : document.body.append(n);
+  if (!pk) return n.append(icon('image'), el('span', {}, `${L.length} 張卡片沒有預覽`), btn('匯入預覽包', 'upload', importJson, 'pri sm'), x);
+  // 匯入過預覽包之後，剩下的是新加的卡片：一張一張選截圖就好
+  let i = 0; const go = () => { flyTo([L[i].id]); select([L[i].id]); }, draw = () => n.replaceChildren(el('button', { class: 'nm', title: nameOf(L[i]), onclick: go }, `「${nameOf(L[i])}」還沒有圖`), btn('放封面圖', 'image', () => { const id = L[i].id; go(); pickCover(id); }, 'pri sm'), L.length > 1 ? tb(`下一張（共 ${L.length} 張）`, 'chevron-right', () => { i = (i + 1) % L.length; draw(); go(); }) : '', x); draw();
 }
 function webReady() {
   setInterval(() => document.hidden || webMiss(), 3000);
@@ -68,7 +71,7 @@ function webHello(h, b) {
 }
 function webMenu(at) {
   menu([!WEB.user && { i: 'users', t: '用 Google 登入', s: '換裝置也看得到同一塊白板', f: webSignIn }, WEB.canInstall && { i: 'monitor-down', t: '安裝成 App', s: '桌面會多一個圖示', f: () => WEB.install() }, { i: 'monitor-down', t: '電腦和手機怎麼打開', f: openInstall }, '-', { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'timer', t: '計時器', f: timerDlg }, '-',
-    { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: webExport }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'list-checks', t: '設定', s: '帳號、隱私、資料、更新', f: () => webSettings() }, { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }], at);
+    { i: 'archive-restore', t: '最近刪除', s: '刪掉的東西留 30 天', f: () => Bin.open() }, { i: 'sun-moon', t: '外觀與文字大小', s: '淺色、深色、字放大', f: openLook }, { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }, { i: 'download', t: '匯出', s: 'PNG 圖片、PDF、備份檔', f: webExport }, { i: 'upload', t: '匯入備份檔', f: importJson }, '-', { i: 'list-checks', t: '設定', s: '帳號、隱私、資料、更新', f: () => webSettings() }, { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }], at);
 }
 const webExport = () => menu([{ i: 'image', t: '整塊白板存成 PNG', f: () => exportImg('png') }, { i: 'file-text', t: '整塊白板存成 PDF', f: () => exportImg('pdf') }, { i: 'files', t: '備份這塊白板（JSON）', f: exportJson }], $('#tr'));
 
@@ -96,10 +99,10 @@ function webSettings(open) {
   const tog = (t, on, fn) => el('label', { class: 'tg' }, el('input', { type: 'checkbox', ...(on ? { checked: true } : 0), onchange: e => fn(e.target.checked) }), t), st = { ok: '全部已同步', busy: '同步中', err: '等待同步', local: '只存在這台裝置' }[Sync.state], upd = el('span', {}, newVer ? `有新版本 ${newVer.version}` : `目前是 ${WEB.version}`);
   const D = dialog({ title: '設定', body: [
     sec('acct', 'users', '帳號', u ? st : '還沒登入', u ? [el('p', {}, '目前登入：', el('b', {}, u.email || u.displayName || 'Google 帳號')), el('p', { class: 'hint' }, '用同一個 Google 帳號在別的裝置登入，就會看到同一份白板。'), row(btn(WEB.hasDrive() ? '雲端硬碟已連線' : '連接雲端硬碟', 'folder', async e => { if (await webDrive()) toast('雲端硬碟已連線'); }), btn('登出', 'lock-open', async () => { if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端。登出後要再登入同一個帳號才會補傳。`, '還是登出')) return; if (!Sync.dirty.size && !(await IDB.range('blobs', 'up:')).length) await IDB.clear().catch(() => { }); WEB.signOut(); } /* 都存到雲端了，就不在這台裝置留資料 */))] : [el('p', {}, '登入後，白板會存在你的帳號裡，換手機、換電腦都在。'), row(btn('用 Google 登入', 'users', webSignIn, 'pri'))]),
-    sec('gen', 'grid-3x3', '一般', '底紋、對齊、滾輪', tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
+    sec('gen', 'sun-moon', '一般', '深色、文字大小、對齊', lookBody(), el('div', { class: 'lb', style: 'margin-top:18px' }, '操作'), tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
     sec('notion', 'database', 'Notion 自動更新', WEB.relay.on() ? '已開啟' : '還沒開', el('p', {}, WEB.relay.on() ? 'Notion 卡片打開時、切回來時、還有每 5 分鐘會自動更新；新貼上的網頁也會自己抓封面。' : '開啟之後，Notion 卡片會自己顯示最新的欄位和內容，新貼上的網頁也會自己抓封面。免費，設定一次就好。'), row(btn(WEB.relay.on() ? '檢查與設定' : '開始設定', 'refresh-cw', () => { D.close(); u ? WEB.relay.open() : webSignIn(); }, WEB.relay.on() ? '' : 'pri'))),
     sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, 'Notion 自動更新用的是你自己 Google 帳號裡的轉接站，金鑰只存在那裡，不會放進白板或備份檔。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null))),
-    sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
+    sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('最近刪除', 'archive-restore', () => { D.close(); Bin.open(); }), btn('匯出', 'download', () => { D.close(); webExport(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan'))),
     sec('upd', 'refresh-cw', '更新', upd, el('p', {}, '開啟時會自動檢查新版本，更新不會動到你的白板。'), row(btn(newVer ? '立即更新' : '檢查更新', 'refresh-cw', () => newVer ? WEB.update() : webUpdate(true)))),
     sec('about', 'circle-question-mark', '關於', 'KM 領域白板', el('p', {}, `KM 領域白板 ${WEB.version}`), row(el('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, icon('external-link'), '在 GitHub 看程式'), btn('怎麼用', 'circle-question-mark', () => { D.close(); openHelp(); })))] });
 }

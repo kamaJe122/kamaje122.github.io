@@ -50,13 +50,15 @@ const wake = () => { rafId ||= requestAnimationFrame(frame); };
 function frame() {
   rafId = 0;
   if (structural) { computeVis(); structural = false; }
-  if (camDirty) { world.style.transform = `translate(${S.cam.x}px,${S.cam.y}px) scale(${S.cam.z})`; world.style.setProperty('--z', S.cam.z); stage.classList.toggle('far', S.cam.z < FAR && !S.present); drawGrid(); const p = $('#zoom .pc'); if (p) p.textContent = Math.round(S.cam.z * 100) + '%'; }
+  if (camDirty) { world.style.transform = `translate(${S.cam.x}px,${S.cam.y}px) scale(${S.cam.z})`; world.style.setProperty('--z', S.cam.z); nearNames(S.cam.z); drawGrid(); const p = $('#zoom .pc'); if (p) p.textContent = Math.round(S.cam.z * 100) + '%'; }
   const had = touched.size; for (const id of [...touched]) { const it = get(id); if (it) renderItem(it); else { els.get(id)?.remove(); els.delete(id); } } touched.clear();
   if (had) { drawEdges(); zlOld = true; } if (S.cam.z < FAR && (zlOld || camDirty && zlMode() !== zlKey)) zlabels(); cull(); if (had || camDirty || selDirty) { drawOver(); placeBar(); mini(); } camDirty = selDirty = false;
   if (touched.size) wake();
 }
 // 縮小到看不清卡片時，把領域名稱放大浮在上面；點一下飛進去
-const FAR = .36; let zlOld = true;
+let FAR = small() ? .28 : .36, zlOld = true, nameZ = 0; addEventListener('resize', () => { FAR = small() ? .28 : .36; });
+/** 縮小時名稱跟著放大，在螢幕上一直維持看得清楚的大小。一格一格換，縮放時才不會一直重排 */
+function nearNames(z) { const c = stage.classList, on = !S.present; c.toggle('far', on && z < FAR); c.toggle('mid', on && z < .86); c.toggle('sm', on && z < .62); const k = Math.max(.16, 1.07 ** Math.round(Math.log(z) / Math.log(1.07))); if (k !== nameZ) { nameZ = k; world.style.setProperty('--nz', k.toFixed(3)); } }
 /** 地圖模式的名稱：一個大領域裡的小領域名稱全都放得下才顯示，放不下就只顯示大領域，點一下再飛進去 */
 let zlFit = [], zlKey = '';
 const zlMode = () => zlFit.map(f => S.cam.z >= f.z ? 1 : 0).join('');
@@ -106,7 +108,7 @@ function renderItem(it) {
 }
 function cls(it, e) {
   e.classList.toggle('sel', S.sel.has(it.id)); e.classList.toggle('locked', !!it.lk);
-  e.classList.toggle('dim', !!S.filter && it.t !== 'section' && !(it.tags || []).includes(S.filter));
+  e.classList.toggle('free', !(it.p && get(it.p))); e.classList.toggle('dim', !!S.filter && it.t !== 'section' && !(it.tags || []).includes(S.filter));
 }
 function fill(it, e) {
   if (it.t === 'card' && Preview.keep(it, e)) return;
@@ -336,4 +338,4 @@ function flyTo(ids, ms) { // 若在收起的領域裡，先打開
 }
 addEventListener('resize', () => { camDirty = true; wake(); });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { camDirty = true; wake(); });
-new MutationObserver(() => { camDirty = true; wake(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { const t = document.documentElement.dataset.theme; if (t !== LOOK.theme) { if (LOOK.theme) return applyLook(); hostTheme = t; } camDirty = true; wake(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

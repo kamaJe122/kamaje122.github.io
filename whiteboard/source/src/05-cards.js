@@ -16,19 +16,35 @@ function classify(u) {
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const guessName = (u, k) => { try { const x = new URL(u), s = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || ''); if (k === 'notion') return s.replace(/-?[0-9a-f]{32}$/i, '').replace(/-/g, ' ') || 'Notion 頁面'; if (k === 'web') return s && s.length > 3 && !/^[\w-]{20,}$/.test(s) ? s.replace(/[-_]/g, ' ').replace(/\.\w{2,5}$/, '') : host(u); return KIND[k][0]; } catch { return u; } };
 const cardOf = v => { const u = v.replace(/^http:/i, 'https:'), c = classify(u), [w, h] = SIZE[c.kind]; return { t: 'card', url: u, kind: c.kind, ref: c.ref, name: guessName(u, c.kind), w, h }; };
-function addLinks(urls, p) {
-  const list = urls.map(cardOf), n = Math.ceil(Math.sqrt(list.length)); let W = 0, H = 0; for (let i = 0; i < list.length; i += n) { const r = list.slice(i, i + n); W = Math.max(W, r.reduce((s, c) => s + c.w + 28, -28)); H += Math.max(...r.map(c => c.h)) + (i ? 28 : 0); }
-  const at = freeSpot(W, H, p); let { x, y } = at, x0 = x, rh = 0; const ids = [];
-  act(() => list.forEach((c, i) => { if (i && i % n === 0) { x = x0; y += rh + 28; rh = 0; } ids.push(addItem({ ...c, x, y }, { keep: true }).id); x += c.w + 28; rh = Math.max(rh, c.h); })); select(ids); if (ids.length > 1 || (list[0].w + 40) * S.cam.z > innerWidth) flyTo(ids); else reveal(ids[0]);
+/** 同一個檔案的網址常有好幾種寫法，換成一樣的代號才比得出來 */
+function urlKey(u) {
+  try { const x = new URL(u), c = classify(u), tab = c.kind === 'gsheet' ? '#' + ((x.hash + x.search).match(/gid=(\d+)/)?.[1] || 0) : /^(notion|ndb|npg)$/.test(c.kind) && x.searchParams.get('v') ? '?' + x.searchParams.get('v').replace(/-/g, '') : ''; // 試算表的另一個分頁、Notion 的另一個檢視，算不同張
+    if (c.ref && c.kind !== 'claude') return c.kind + ':' + c.ref + tab;
+    for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|igsh$|si$)/.test(k)) x.searchParams.delete(k); return host(u) + x.pathname.replace(/\/+$/, '') + x.search + (/^#[/!]/.test(x.hash) ? x.hash : ''); } catch { return u; }
 }
+/** o.note：跟網址一起貼上的說明文字，放在卡片左邊。o.names：網址對應的卡片名稱。o.dup：重複也要放 */
+function addLinks(urls, p, o = {}) {
+  if (!o.dup) {
+    const have = new Map(); for (const i of S.items.values()) if (i.t === 'card' && i.url) have.set(urlKey(i.url), i.id); const old = urls.filter(u => have.has(urlKey(u)));
+    if (old.length) {
+      const ids = [...new Set(old.map(u => have.get(urlKey(u))))], rest = urls.filter(u => !old.includes(u)), go = () => { flyTo(ids); select(ids); }, more = () => addLinks(old, p, { names: o.names, dup: true }); urls = rest;
+      setTimeout(() => toast(old.length === 1 ? `「${nameOf(get(ids[0]) || { t: 'card' }).slice(0, 24)}」已經在白板上了，沒有重複放。` : `有 ${old.length} 個網址已經在白板上了，沒有重複放。`, [['帶我去看', go], ['還是要放', more]], 12000), 0);
+      if (!urls.length) { if (o.note) addNote(o.note, p); return; }
+    }
+  }
+  const list = urls.map(u => ({ ...cardOf(u), ...(o.names?.[u] && { name: o.names[u].slice(0, 80), nm: 1 }) })), n = Math.ceil(Math.sqrt(list.length)); let W = 0, H = 0; for (let i = 0; i < list.length; i += n) { const r = list.slice(i, i + n); W = Math.max(W, r.reduce((s, c) => s + c.w + 28, -28)); H += Math.max(...r.map(c => c.h)) + (i ? 28 : 0); }
+  const NW = o.note ? 320 : 0, NH = o.note ? o.note.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 17)), 0) * 23 + 10 : 0, at = freeSpot(W + (NW && NW + 28), Math.max(H, NH), p); let { x, y } = at, rh = 0; const ids = []; if (NW) x += NW + 28; const x0 = x;
+  act(() => { if (NW) ids.push(addNote(o.note, null, at).id); list.forEach((c, i) => { if (i && i % n === 0) { x = x0; y += rh + 28; rh = 0; } ids.push(addItem({ ...c, x, y }, { keep: true }).id); x += c.w + 28; rh = Math.max(rh, c.h); }); }); select(ids); if (ids.length > 1 || (list[0].w + 40) * S.cam.z > innerWidth) flyTo(ids); else reveal(ids[0]);
+}
+const addNote = (tx, p, at) => { const it = addItem({ t: 'text', tx, aw: false, w: 320, h: 40, fs: 17, x: at ? at.x : p.x - 160, y: at ? at.y : p.y - 20 }, { keep: !!at }); if (!at) select([it.id]); return it; };
 /** 在 p 附近找一塊放得下 w×h、不會壓到別人的空位 */
 function freeSpot(w, h, p) {
   const B = [...S.items.values()].filter(i => i.t !== 'section' && i.t !== 'conn' && !hid.get(i.id)).map(rbox), Q = [...S.items.values()].filter(i => i.t === 'section' && !hid.get(i.id)).map(box), ok = (x, y) => { const n = { x: x - 14, y: y - 14, w: w + 28, h: h + 28 }; return !B.some(b => hits(b, n)) && !Q.some(b => hits(b, n) && !(n.x >= b.x && n.y >= b.y + 40 && n.x + n.w <= b.x + b.w && n.y + n.h <= b.y + b.h)); }, x0 = p.x - w / 2, y0 = p.y - h / 2; if (ok(x0, y0)) return { x: x0, y: y0 };
   for (let r = 1; r < 60; r++) for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 0], [1, -1], [-1, 1], [0, -1], [-1, -1], [1, .5], [.5, 1]]) { const x = x0 + a * r * 70, y = y0 + b * r * 70; if (ok(x, y)) return { x, y }; } return { x: x0, y: y0 };
 }
 function linkDlg(at) {
-  const f = el('textarea', { class: 'fi', id: 'lk', placeholder: 'https://…', rows: 5 }); const go = () => { const u = [...new Set(f.value.match(URLRE) || [])]; if (!u.length) return toast('沒有看到網址，請確認開頭是 https://'); d.close(); addLinks(u, at || toWorld(innerWidth / 2, innerHeight / 2 - 40)); };
-  const d = dialog({ title: '貼上網址', body: [el('label', { class: 'lb', for: 'lk' }, '一次可以貼很多個，每個變一張卡'), f, el('p', { class: 'hint' }, WEB ? 'Google 文件與雲端硬碟、Canva、YouTube 可以在卡片裡直接打開；其他網站可以抓網頁畫面，或自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。' : 'Notion、Google 文件與雲端硬碟、Canva 會直接顯示內容；Claude 作品可以在卡片裡直接操作；其他網站會做成名片，可以自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。')], foot: [btn('取消', null, () => d.close()), btn('放到白板', 'plus', go, 'pri')] }); f.focus();
+  const f = el('textarea', { class: 'fi', id: 'lk', placeholder: 'https://…', rows: 5 }); const go = () => { if (!urlsOf(f.value).length) return toast('沒有看到網址，請確認開頭是 https://'); d.close(); addText(f.value.trim(), at || toWorld(innerWidth / 2, innerHeight / 2 - 40)); };
+  const d = dialog({ title: '貼上網址', body: [el('label', { class: 'lb', for: 'lk' }, '一次可以貼很多個，每個變一張卡；整段訊息貼進來也可以，文字會留在卡片旁邊'), f, el('p', { class: 'hint' }, WEB ? 'Google 文件與雲端硬碟、Canva、YouTube 可以在卡片裡直接打開；其他網站可以抓網頁畫面，或自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。' : 'Notion、Google 文件與雲端硬碟、Canva 會直接顯示內容；Claude 作品可以在卡片裡直接操作；其他網站會做成名片，可以自己放封面圖。在電腦上，直接在白板按 Ctrl V 也可以。')], foot: [btn('取消', null, () => d.close()), btn('放到白板', 'plus', go, 'pri')] }); f.focus();
 }
 
 // ───────── 連接器 ─────────
@@ -238,7 +254,7 @@ async function renameCard(id) { const it = get(id), n = await ask({ title: '改�
 // ───────── 放大預覽 ─────────
 const V = { id: null, draw: null };
 async function openViewer(id) {
-  const it = get(id); if (!it) return; if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
+  const it = get(id); if (!it) return; Recent.add(id); if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
   const body = el('div', {}); V.id = id; const D = dialog({ title: it.name || '預覽', link: safeUrl(it.url), wide: true, body, onclose() { V.id = V.draw = null; } }); D.bd.addEventListener('click', e => { const r = e.target.closest('[data-row]'), a = e.target.closest('[data-act]'); if (a) { e.preventDefault(); const [k, i] = a.dataset.act.split(':'); if (k === 'view' || k === 'mon') Preview.act(id, k, i); } else if (r && !e.target.closest('a')) Preview.openRow(id, r.dataset.row); });
   if (it.t === 'image') { body.append(el('div', { class: 'pgs' }, el('img', { src: await blobUrl(it.img), alt: it.name || '圖片' }))); return; } if (WEB && NOTION.has(it.kind) && WEB.relay.on() && !Preview.live.get(id)?.load && Date.now() - (Preview.live.get(id)?.at || 0) > 6e4) Preview.want(id); const L = () => Preview.data(id), at = () => it.snap && !Preview.live.get(id)?.data && el('p', { class: 'hint' }, `這是 ${fmtDate(it.snap.at)} 的內容。要看最新的，請按「開啟原檔」。`);
   if (it.kind === 'claude' && !WEB) { const em = await cap('embed'); if (!em) return body.append('這裡沒辦法直接打開，請按「開啟原檔」。'); const n = el('div', { style: 'height:72vh', title: it.name }, el('a', { href: it.url }, '開啟作品')); body.append(n); return em.render(n, { server: 'Artifacts', tool: 'render_artifact', input: { slug: it.url } }).catch(() => { }); }
