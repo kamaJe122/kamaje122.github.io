@@ -14,30 +14,32 @@ const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= 
 const center = b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 function union(bs) { let x = 1 / 0, y = 1 / 0, X = -1 / 0, Y = -1 / 0; for (const b of bs) { x = Math.min(x, b.x); y = Math.min(y, b.y); X = Math.max(X, b.x + b.w); Y = Math.max(Y, b.y + b.h); } return X < x ? null : { x, y, w: X - x, h: Y - y }; }
 const cellName = (x, y) => { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return (i >= 0 ? '東' + (i + 1) : '西' + -i) + (j >= 0 ? '南' + (j + 1) : '北' + -j); };
-function itemBox(it) { if (it.t !== 'conn') return rbox(it); const g = connGeo(it); return g ? union(g.pts.map(p => ({ x: p[0], y: p[1], w: 0, h: 0 }))) : { x: 0, y: 0, w: 0, h: 0 }; }
+/** 圖片下面的說明不算在圖片大小裡，但是看全部、匯出時要包進來 */
+function itemBox(it) { if (it.t !== 'conn') { const b = rbox(it), c = it.cap && it.ch || 0; return c ? it.r ? { x: b.x - c, y: b.y - c, w: b.w + c * 2, h: b.h + c * 2 } : { ...b, h: b.h + c } : b; } const g = connGeo(it); return g ? union(g.pts.map(p => ({ x: p[0], y: p[1], w: 0, h: 0 }))) : { x: 0, y: 0, w: 0, h: 0 }; }
 
 // ───────── 階層：領域、樹狀圖、收合後的替身 ─────────
-let hid = new Map(), secKids = new Map(), treeKids = new Map();
+let hid = new Map(), secKids = new Map(), treeKids = new Map(), inkOn = new Map();
 function computeVis() {
-  secKids = new Map(); treeKids = new Map(); hid = new Map();
+  secKids = new Map(); treeKids = new Map(); hid = new Map(); inkOn = new Map();
   for (const it of S.items.values()) {
     if (it.p && get(it.p)) (secKids.get(it.p) || secKids.set(it.p, []).get(it.p)).push(it.id);
+    if (it.on && get(it.on)) (inkOn.get(it.on) || inkOn.set(it.on, []).get(it.on)).push(it.id);
     if (it.mp && get(it.mp)) (treeKids.get(it.mp) || treeKids.set(it.mp, []).get(it.mp)).push(it.id);
   }
   for (const l of treeKids.values()) l.sort((a, b) => (get(a).mo || 0) - (get(b).mo || 0));
   const f = id => {
     if (hid.has(id)) return hid.get(id); hid.set(id, null); const it = get(id); if (!it) return null; let r = null;
     const p = it.p && get(it.p); if (p) r = f(it.p) || (p.col ? it.p : null);
-    const m = !r && it.mp && get(it.mp); if (m) r = f(it.mp) || (m.fold ? it.mp : null);
+    const m = !r && it.mp && get(it.mp); if (m) r = f(it.mp) || (m.fold ? it.mp : null); if (!r && it.on && get(it.on)) r = f(it.on);
     hid.set(id, r); return r;
   };
   for (const id of S.items.keys()) f(id);
   for (const it of S.items.values()) if (it.t === 'section' || treeKids.has(it.id) || els.get(it.id)?._kids) touched.add(it.id), els.get(it.id) && (els.get(it.id)._it = null);
 }
 const depthOf = it => { let d = 0, s = new Set(); while (it.p && get(it.p) && !s.has(it.p)) { s.add(it.p); it = get(it.p); d++; } return d; };
-/** 連同領域裡的東西、樹狀圖的下層一起算 */
+/** 連同領域裡的東西、樹狀圖的下層、畫在照片上的筆跡一起算 */
 function closure(ids) {
-  const out = new Set(), go = id => { if (out.has(id) || !get(id)) return; out.add(id); secKids.get(id)?.forEach(go); treeKids.get(id)?.forEach(go); };
+  const out = new Set(), go = id => { if (out.has(id) || !get(id)) return; out.add(id); secKids.get(id)?.forEach(go); treeKids.get(id)?.forEach(go); inkOn.get(id)?.forEach(go); };
   for (const i of ids) go(i); return out;
 }
 const rootOf = id => { const s = new Set(); let it = get(id); while (it?.mp && get(it.mp) && !s.has(it.id)) { s.add(it.id); it = get(it.mp); } return it; };
@@ -70,7 +72,7 @@ function zlabels() {
     return el('div', { class: `zl c-${i.c || 'green'} ` + (top ? 'top' : zt ? 'in big' : 'in'), style: `left:${top ? i.x : i.x + i.w / 2}px;top:${top ? i.y : i.y + i.h / 2}px;--w:${i.w}` }, el('button', { tabindex: '-1', 'data-zs': i.id, onpointerdown(e) { d = [e.clientX, e.clientY]; }, onclick(e) {
       if (S.tool !== 'select' || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6) return; const fit = (innerWidth - 2 * Math.min(70, innerWidth * .08)) / i.w; if (!zt || fit >= zt) return flyTo([i.id]);
       const z = Math.min(zt * 1.08, FAR * .98), w = innerWidth / z, h = (innerHeight - 176) / z; flyBox({ x: i.w > w ? i.x - 24 / z : i.x + (i.w - w) / 2, y: i.h > h ? i.y - 50 / z : i.y + (i.h - h) / 2, w, h }, 380, 0);
-    } }, i.ti || '未命名領域'));
+    } }, U(i.ti || Tr('未命名領域'))))
   }));
 }
 function drawGrid() {
@@ -87,13 +89,15 @@ function drawGrid() {
     const s = CELL * z; if (s > 46) {
       g.strokeStyle = st.getPropertyValue('--dot'); g.lineWidth = 1; g.beginPath(); const x0 = ((S.cam.x % s) + s) % s, y0 = ((S.cam.y % s) + s) % s;
       for (let x = x0 - s; x < W; x += s) { g.moveTo(Math.round(x) + .5, 0); g.lineTo(Math.round(x) + .5, H); } for (let y = y0 - s; y < H; y += s) { g.moveTo(0, Math.round(y) + .5); g.lineTo(W, Math.round(y) + .5); } g.stroke();
-      if (s > 170) { g.font = '600 13px Barlow,"Noto Sans TC",sans-serif'; g.fillStyle = st.getPropertyValue('--ink2'); g.globalAlpha = .75; for (let x = x0 - s; x < W; x += s) for (let y = y0 - s; y < H; y += s) { const w = toWorld(x + 2, y + 2); g.fillText(cellName(w.x, w.y), x + 8, y + 18); } g.globalAlpha = 1; }
+      if (s > 170) { g.font = '600 13px Barlow,"Noto Sans TC",sans-serif'; g.fillStyle = st.getPropertyValue('--ink2'); g.globalAlpha = .75; for (let x = x0 - s; x < W; x += s) for (let y = y0 - s; y < H; y += s) { const w = toWorld(x + 2, y + 2); g.fillText(Tr(cellName(w.x, w.y)), x + 8, y + 18); } g.globalAlpha = 1; }
     }
   }
 }
 const autoW = it => it.t === 'mind' || it.t === 'kanban' || (it.t === 'text' && it.aw !== false);
-const autoH = it => it.t === 'text' || it.t === 'mind' || it.t === 'todo' || it.t === 'kanban' || it.t === 'table';
-const EDITKEYS = new Set(['x', 'y', 'z', 'u', 'p', 'g', 'mo', 'r', 'id']);
+const autoH = it => it.t === 'text' || it.t === 'mind' || it.t === 'todo' || it.t === 'kanban' || it.t === 'table' || it.t === 'doc' && !!it.full;
+/** 會跟著內容變高的清單、表格、看板、完整顯示的卡片 */
+const GROWK = ['li', 'cols', 'rows', 'md', 'ti', 'full'], grows = it => ['todo', 'table', 'kanban', 'doc'].includes(it.t) && autoH(it);
+const EDITKEYS = new Set(['x', 'y', 'z', 'u', 'p', 'g', 'mo', 'r', 'id', 'ca', 'eu', 'ch', 'on', 'ocr']);
 function changed(a, b) { for (const k in b) if (!EDITKEYS.has(k) && a[k] !== b[k]) return true; for (const k in a) if (!(k in b) && !EDITKEYS.has(k)) return true; return false; }
 function renderItem(it) {
   if (it.t === 'conn') return; let e = els.get(it.id);
@@ -106,7 +110,12 @@ function renderItem(it) {
   if (!o || changed(o, it)) fill(it, e);
   e._it = it; cls(it, e);
 }
+/** 自訂色碼：面用原色，線和字太淺或太深時往文字色靠一點，才看得見 */
+const lumOf = h => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+const hxOk = h => /^#[0-9a-f]{6}$/i.test(h || ''), hxLn = h => { const l = lumOf(h); return l > .1 && l < .4 ? h : `color-mix(in srgb,${h} 62%,var(--ink))`; };
+function hxOn(e, h) { if (hxOk(h)) { e.style.setProperty('--bg', h); e.style.setProperty('--ln', hxLn(h)); e.classList.toggle('dkc', lumOf(h) < .3); e._hx = 1; } else if (e._hx) { e.style.removeProperty('--bg'); e.style.removeProperty('--ln'); e.classList.remove('dkc'); e._hx = 0; } }
 function cls(it, e) {
+  hxOn(e, it.hx);
   e.classList.toggle('sel', S.sel.has(it.id)); e.classList.toggle('locked', !!it.lk);
   e.classList.toggle('free', !(it.p && get(it.p))); e.classList.toggle('dim', !!S.filter && it.t !== 'section' && !(it.tags || []).includes(S.filter));
 }
@@ -133,13 +142,14 @@ function cull() {
 function fitItem(it, e) {
   const ed = $('.ed', e);
   if (it.t === 'note' && ed) fitNote(it, ed);
-  if (autoH(it)) { const w = e.offsetWidth, h = e.offsetHeight; if (w && ((autoW(it) && Math.abs(w - it.w) > 1) || Math.abs(h - it.h) > 1)) raw(it.id, { ...it, w: autoW(it) ? w : it.w, h }); }
+  if (it.t === 'image' && it.cap) { const c = $('.cap', e)?.offsetHeight || 0; if (c && Math.abs(c - (it.ch || 0)) > 1) raw(it.id, { ...it, ch: c + 6 }); }
+  if (autoH(it)) { const w = e.offsetWidth, h = e.offsetHeight; if (w && Grow.due(it.id)) Grow.run(it, h); if (w && ((autoW(it) && Math.abs(w - it.w) > 1) || Math.abs(h - it.h) > 1)) raw(it.id, { ...it, w: autoW(it) ? w : it.w, h }); }
 }
 function fitNote(it, ed) { if (it.fs) { ed.style.fontSize = it.fs + 'px'; return; } for (const s of [34, 28, 24, 20, 18, 16, 14, 13]) { ed.style.fontSize = s + 'px'; if (ed.scrollHeight <= it.h - 27 && ed.scrollWidth <= it.w - 27) break; } }
 document.fonts?.addEventListener?.('loadingdone', () => { for (const e of els.values()) e._fit = false; wake(); });
 
 // ───────── 各種物件的畫法 ─────────
-const edDiv = (path, txt, ph, cls = '') => { const d = el('div', { class: 'ed ' + cls, 'data-ed': path, 'data-ph': ph }); d.textContent = txt || ''; return d; };
+const edDiv = (path, txt, ph, cls = '') => { const d = el('div', { class: 'ed ' + cls, 'data-ed': path, 'data-ph': Tr(ph) }); linkify(d, txt || ''); return d; };
 function shapePath(k, w, h) {
   const p = (...a) => 'M' + a.map(([x, y]) => `${(x * w).toFixed(1)} ${(y * h).toFixed(1)}`).join('L') + 'Z', r = Math.min(16, w / 4, h / 4);
   const rr = (r) => `M${r} 0H${w - r}A${r} ${r} 0 0 1 ${w} ${r}V${h - r}A${r} ${r} 0 0 1 ${w - r} ${h}H${r}A${r} ${r} 0 0 1 0 ${h - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z`;
@@ -173,14 +183,15 @@ const Render = {
     const s = svgEl('svg', { viewBox: `0 0 ${it.bw} ${it.bh}`, preserveAspectRatio: 'none' });
     for (const f of it.s) {
       const d = it.k === 'hl' ? linePath(f) : penPath(f, it.sw), p = svgEl('path', { d }); p.style.cssText = it.k === 'hl' ? `fill:none;stroke:var(--${it.c === 'black' ? 'ln' : 'bg'});stroke-width:${it.sw}px;stroke-linecap:round;stroke-linejoin:round` : 'fill:var(--ln);stroke:none';
-      const h = svgEl('path', { d: linePath(f), class: 'hp', fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(18, it.sw + 8), 'stroke-linecap': 'round' }); s.append(p, h);
+      if (it.hx && it.k === 'hl') p.style.stroke = it.hx; const h = svgEl('path', { d: linePath(f), class: 'hp', fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(18, it.sw + 8), 'stroke-linecap': 'round' }); s.append(p, h);
     }
     e.append(s);
   },
   image(it, e) {
-    e.classList.add('img'); const w = el('div', { class: 'wait' }, it.name || '圖片載入中'); e.append(w);
-    blobUrl(it.img).then(u => { if (!u) { w.textContent = '這張圖還在另一台裝置上，還沒同步過來'; return; } const m = el('img', { src: u, alt: it.alt || it.name || '圖片', draggable: 'false' }); m.onload = () => w.remove(); e.prepend(m); });
+    e.classList.add('img'); const w = el('div', { class: 'wait' }, U(it.name || Tr('圖片載入中'))); e.append(w);
+    blobUrl(it.img).then(u => { if (!u) { w.textContent = Tr('這張圖還在另一台裝置上，還沒同步過來'); return; } const m = el('img', { src: u, alt: U(it.alt || it.name || Tr('圖片')), draggable: 'false' }); m.onload = () => w.remove(); e.prepend(m); });
     if (safeUrl(it.url)) e.append(el('a', { class: 'go', href: it.url, target: '_blank', rel: 'noopener', draggable: 'false' }, icon('external-link'), '開啟檔案'));
+    if (it.cap != null) e.append(edDiv('cap', it.cap, '寫說明', 'cap'));
   },
   stamp(it, e) { e.classList.add('stamp'); e.style.fontSize = it.h * .82 + 'px'; e.append(el('span', { role: 'img', 'aria-label': '圖章' }, it.e)); },
   mind(it, e) { e.classList.add('mind', 'c-' + (it.c || 'blue')); if (!it.mp || !get(it.mp)) e.classList.add('root'); e.append(txtStyle(edDiv('tx', it.tx, '主題', fontCls(it)), it)); },
@@ -198,15 +209,15 @@ const Render = {
     e.append(el('button', { class: 'foldb un', style: 'right:-36px;top:calc(50% - 13px)', 'data-act': 'tcol', 'aria-label': '加一欄' }, icon('plus')), el('button', { class: 'foldb un', style: 'bottom:-36px;left:calc(50% - 13px)', 'data-act': 'trow', 'aria-label': '加一列' }, icon('plus'))); },
   todo(it, e) {
     e.classList.add('box', 'todo'); const dn = it.li.filter(x => x.d).length;
-    e.append(el('h3', {}, edDiv('ti', it.ti, '待辦清單')), el('ul', {}, it.li.map((x, i) => el('li', { class: x.d ? 'dn' : '' }, el('button', { class: 'ck', 'data-act': 'ck:' + i, role: 'checkbox', 'aria-checked': String(!!x.d), 'aria-label': x.t || '項目' }, x.d && icon('check')), edDiv(`li.${i}.t`, x.t, '要做什麼')))), el('button', { class: 'addl', 'data-act': 'addli' }, icon('plus'), `新增項目（完成 ${dn}/${it.li.length}）`));
+    e.append(el('h3', {}, edDiv('ti', it.ti, '待辦清單')), el('ul', {}, it.li.map((x, i) => el('li', { class: x.d ? 'dn' : '' }, el('button', { class: 'ck', 'data-act': 'ck:' + i, role: 'checkbox', 'aria-checked': String(!!x.d), 'aria-label': U(x.t || Tr('項目')) }, x.d && icon('check')), edDiv(`li.${i}.t`, x.t, '要做什麼')))), el('button', { class: 'addl', 'data-act': 'addli' }, icon('plus'), `新增項目（完成 ${dn}/${it.li.length}）`));
   },
   kanban(it, e) {
     e.classList.add('box', 'lkb');
     e.append(el('h3', {}, edDiv('ti', it.ti, '看板')), el('div', { class: 'kb' }, it.cols.map((c, i) => el('div', { class: 'kcol c-' + c.c, 'data-col': i }, el('h4', {}, edDiv(`cols.${i}.ti`, c.ti, '欄位'), el('span', {}, c.cards.length)), c.cards.map((k, j) => el('div', { class: 'kc', 'data-kc': `${i}.${j}` }, edDiv(`cols.${i}.cards.${j}.tx`, k.tx, '卡片'))), el('button', { class: 'addl', 'data-act': 'addkc:' + i }, icon('plus'), '新增卡片'))), el('button', { class: 'addl', 'data-act': 'addcol' }, icon('plus'), '欄位')));
   },
-  doc(it, e) { e.classList.add('dcard', 'c-' + (it.c || 'teal')); e.append(el('h3', {}, edDiv('ti', it.ti, '卡片標題')), el('div', { class: 'doc' }, it.md ? mdView(it.md) : el('p', { style: 'color:var(--ink2)' }, '點兩下打開卡片寫內容'))); },
-  cmt(it, e) { e.classList.add('cmt'); if (it.done) e.classList.add('done'); e.append(it.th.length > 1 ? String(it.th.length) : icon(it.done ? 'check' : 'message-circle')); e.title = it.th[0]?.tx || '留言'; },
-  board(it, e) { e.classList.add('sub'); const c = el('canvas'); e.append(c, el('div', { class: 'st' }, icon('layers'), el('span', {}, S.boards.get(it.ref)?.name || '子白板'), el('button', { class: 'btn sm', 'data-act': 'open' }, '進入'))); subPreview(it, c); },
+  doc(it, e) { e.classList.add('dcard', 'c-' + (it.c || 'teal')); e.append(el('h3', {}, edDiv('ti', it.ti, '卡片標題')), el('div', { class: 'doc' }, it.md ? mdView(it.md, 0, true) : el('p', { style: 'color:var(--ink2)' }, '點兩下打開卡片寫內容'))); if (it.full) e.classList.add('full'); },
+  cmt(it, e) { e.classList.add('cmt'); if (it.done) e.classList.add('done'); e.append(it.th.length > 1 ? String(it.th.length) : icon(it.done ? 'check' : 'message-circle')); e.title = it.th[0]?.tx || Tr('留言'); },
+  board(it, e) { e.classList.add('sub'); const c = el('canvas'); e.append(c, el('div', { class: 'st' }, icon('layers'), el('span', {}, U(S.boards.get(it.ref)?.name || Tr('子白板'))), el('button', { class: 'btn sm', 'data-act': 'open' }, '進入'))); subPreview(it, c); },
 };
 async function subPreview(it, c) {
   let list = (await IDB.range('items', `boards/${it.ref}/items/`)).map(x => x[1]);
@@ -259,20 +270,20 @@ function connGeo(it) {
 function head(kind, e, sw) { if (!kind || kind === 'none') return ''; const [x, y, dx, dy] = e, s = 7 + sw * 2.2; if (kind === 'dot') { const r = 3 + sw; return `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`; } const bx = x - dx * s, by = y - dy * s, w = s * .56; return `M${x} ${y}L${bx - dy * w} ${by + dx * w}L${bx + dy * w} ${by - dx * w}Z`; }
 function drawEdges() {
   const seen = new Set(), svg = $('#edges');
-  const set = (key, c, d, sw, dash, hs, tree) => {
+  const set = (key, c, d, sw, dash, hs, tree, hx) => {
     seen.add(key); let g = edgeEls.get(key);
     if (!g) { const G = svgEl('g', {}), hit = svgEl('path', { class: 'hit' }), ln = svgEl('path', { class: 'ln' }), hd = svgEl('path', { class: 'hd' }); if (!tree) G.dataset.id = key; if (tree) G.append(ln); else G.append(hit, ln, hd); svg.append(G); g = { G, hit, ln, hd }; edgeEls.set(key, g); }
-    const sig = [c, d, sw, dash, hs, S.sel.has(key)].join('|'); if (g.sig === sig) return; g.sig = sig;
-    g.G.setAttribute('class', `c-${c}` + (tree ? ' tree' : '') + (S.sel.has(key) ? ' sel' : '')); g.ln.setAttribute('d', d); g.hit.setAttribute('d', d); g.hd.setAttribute('d', hs || ''); g.ln.style.strokeWidth = sw; g.ln.style.strokeDasharray = dash ? (dash === 'dot' ? `1 ${sw * 3}` : `${sw * 4} ${sw * 3}`) : '';
+    const sig = [c, d, sw, dash, hs, S.sel.has(key), hx].join('|'); if (g.sig === sig) return; g.sig = sig;
+    g.G.setAttribute('class', `c-${c}` + (tree ? ' tree' : '') + (S.sel.has(key) ? ' sel' : '')); hxOn(g.G, hx); g.ln.setAttribute('d', d); g.hit.setAttribute('d', d); g.hd.setAttribute('d', hs || ''); g.ln.style.strokeWidth = sw; g.ln.style.strokeDasharray = dash ? (dash === 'dot' ? `1 ${sw * 3}` : `${sw * 4} ${sw * 3}`) : '';
   };
   for (const it of S.items.values()) if (it.t === 'conn') {
     const g = connGeo(it), key = it.id; let lab = labels.get(key);
-    if (g) { set(key, it.c || 'gray', g.d(it.hb === 'arrow' ? 4 : 0), it.sw || 2.5, it.d, head(it.ha, g.ea, it.sw || 2.5) + head(it.hb, g.eb, it.sw || 2.5)); }
+    if (g) { set(key, it.c || 'gray', g.d(it.hb === 'arrow' ? 4 : 0), it.sw || 2.5, it.d, head(it.ha, g.ea, it.sw || 2.5) + head(it.hb, g.eb, it.sw || 2.5), false, it.hx); }
     if (g && (it.tx || Edit.id === key)) { if (!lab) { lab = el('div', { class: 'elabel', 'data-id': key }, edDiv('tx', it.tx, '說明')); $('#L-lab').append(lab); labels.set(key, lab); } if (Edit.id !== key) lab.firstChild.textContent = it.tx || ''; lab.style.left = g.mid[0] + 'px'; lab.style.top = g.mid[1] + 'px'; seen.add('L' + key); }
   }
   for (const [pid, kids] of treeKids) {
     if (hid.get(pid) || get(pid).fold) continue; const P = box(get(pid)), dir = rootOf(pid)?.tl || 'r';
-    for (const k of kids) { if (hid.get(k)) continue; const it = get(k), C = box(it); const s = dir === 'd' ? ['b', 't'] : center(C).x >= center(P).x ? ['r', 'l'] : ['l', 'r'], a = port(P, s[0]), b = port(C, s[1]), v = dir === 'd', m = v ? (a[1] + b[1]) / 2 : (a[0] + b[0]) / 2; set('t:' + k, it.c || 'blue', v ? `M${a[0]} ${a[1]}C${a[0]} ${m} ${b[0]} ${m} ${b[0]} ${b[1]}` : `M${a[0]} ${a[1]}C${m} ${a[1]} ${m} ${b[1]} ${b[0]} ${b[1]}`, get(pid).mp ? 2.5 : 4, 0, '', true); }
+    for (const k of kids) { if (hid.get(k)) continue; const it = get(k), C = box(it); const s = dir === 'd' ? ['b', 't'] : center(C).x >= center(P).x ? ['r', 'l'] : ['l', 'r'], a = port(P, s[0]), b = port(C, s[1]), v = dir === 'd', m = v ? (a[1] + b[1]) / 2 : (a[0] + b[0]) / 2; set('t:' + k, it.c || 'blue', v ? `M${a[0]} ${a[1]}C${a[0]} ${m} ${b[0]} ${m} ${b[0]} ${b[1]}` : `M${a[0]} ${a[1]}C${m} ${a[1]} ${m} ${b[1]} ${b[0]} ${b[1]}`, get(pid).mp ? 2.5 : 4, 0, '', true, it.hx); }
   }
   for (const [k, g] of edgeEls) if (!seen.has(k)) { g.G.remove(); edgeEls.delete(k); }
   for (const [k, l] of labels) if (!seen.has('L' + k)) { l.remove(); labels.delete(k); }
@@ -285,7 +296,7 @@ const selItems = () => [...S.sel].map(get).filter(Boolean);
 const selBox = () => union(selItems().filter(i => !hid.get(i.id)).map(itemBox));
 const mside = it => { const d = rootOf(it.id)?.tl; return d === 'd' ? 'b' : it.sd === 'l' || d === 'l' ? 'l' : 'r'; };
 function drawOver() {
-  const f = document.createDocumentFragment(), z = S.cam.z, its = selItems().filter(i => !hid.get(i.id)), editing = !!Edit.id;
+  const f = document.createDocumentFragment(), z = S.cam.z, its = selItems().filter(i => !hid.get(i.id)), editing = !!Edit.id || S.ro;
   const at = b => { const p = toScreen(b.x, b.y); return `left:${p.x}px;top:${p.y}px;width:${b.w * z}px;height:${b.h * z}px`; };
   if (its.length === 1) {
     const it = its[0];
@@ -295,14 +306,14 @@ function drawOver() {
       if (!it.lk && !editing) {
         const noSize = it.t === 'mind' || it.t === 'cmt' || it.col || it.t === 'kanban'; const hs = noSize ? [] : autoH(it) ? ['w', 'e'] : isTouch ? ['nw', 'ne', 'sw', 'se'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
         const big = b.w * z > 60 && b.h * z > 40; for (const k of hs) { if (!big && k.length < 2 && !autoH(it)) continue; bx.append(el('div', { class: 'hd', 'data-h': k, style: `left:${k.includes('w') ? 0 : k.includes('e') ? 100 : 50}%;top:${k.includes('n') ? 0 : k.includes('s') ? 100 : 50}%;cursor:${k}-resize` })); }
-        if (['note', 'text', 'shape', 'image', 'stamp', 'ink'].includes(it.t)) bx.append(el('div', { class: 'rot', 'data-h': 'rot', title: '旋轉' }, icon('rotate-ccw')));
+        if (['note', 'text', 'shape', 'image', 'stamp', 'ink'].includes(it.t)) bx.append(el('div', { class: 'rot', 'data-h': 'rot', title: '旋轉', style: it.cap && it.ch && `margin-top:${it.ch * S.cam.z}px` }, icon('rotate-ccw')));
         if (it.t !== 'cmt' && it.t !== 'ink') for (const [k, s] of Object.entries({ l: 'left:-30px;top:50%', r: 'left:calc(100% + 30px);top:50%', t: 'left:50%;top:-30px', b: 'left:50%;top:calc(100% + 30px)' })) if (it.t === 'mind' ? !treeKids.has(it.id) && k === mside(it) : k !== 'b' && !(it.t === 'table' && k === 'r') && !(treeKids.has(it.id) && k === mside(it))) bx.append(el('div', { class: 'pt', 'data-h': 'pt-' + k, style: s, title: '按一下長出新的，拉出去連到別的物件' }, icon('plus')));
       }
       f.append(bx);
     }
   } else if (its.length) {
     for (const it of its) if (it.t !== 'conn') f.append(el('div', { class: 'one', style: at(rbox(it)) }));
-    const b = union(its.map(itemBox)); if (b) { const bx = el('div', { class: 'bx', style: at(b) + ';border-style:dashed' }); if (!its.some(i => i.lk) && !editing) for (const k of ['nw', 'ne', 'sw', 'se']) bx.append(el('div', { class: 'hd', 'data-h': k, style: `left:${k[1] === 'w' ? 0 : 100}%;top:${k[0] === 'n' ? 0 : 100}%;cursor:${k}-resize` })); f.append(bx); }
+    const b = union(its.map(itemBox)); if (b) { const bx = el('div', { class: 'bx', style: at(b) + ';border-style:dashed' }); if (!its.some(i => i.lk) && !editing) for (const k of ['nw', 'ne', 'sw', 'se']) bx.append(el('div', { class: 'hd', 'data-h': k, style: `left:${k[1] === 'w' ? 0 : 100}%;top:${k[0] === 'n' ? 0 : 100}%;cursor:${k}-resize` })); if (!its.some(i => i.lk) && !editing && its.some(i => i.t !== 'conn')) bx.append(el('div', { class: 'rot', 'data-h': 'rot', title: '一起旋轉' }, icon('rotate-ccw'))); f.append(bx); }
   }
   if (Ov.mq) f.append(el('div', { class: 'mq', style: at(Ov.mq) }));
   for (const g of Ov.guides) { const p = toScreen(g.x ?? 0, g.y ?? 0); f.append(el('div', { class: 'gd', style: g.x != null ? `left:${p.x}px;top:0;width:1.5px;height:100%` : `top:${p.y}px;left:0;height:1.5px;width:100%` })); }
@@ -315,7 +326,7 @@ const MC = { note: 'c', shape: 'c', mind: 'c', section: 'c', ink: 'c', text: 'c'
 function miniDraw(c, list, view) {
   const g = c.getContext('2d'), W = c.width, H = c.height; g.clearRect(0, 0, W, H); const vis = list.filter(i => i.t !== 'conn' && (list !== allItems || !hid.get(i.id)));
   let b = union(vis.map(box)); if (view) b = b ? union([b, view]) : view; if (!b) return null; const k = Math.min(W / (b.w * 1.08 || 1), H / (b.h * 1.08 || 1)), ox = W / 2 - (b.x + b.w / 2) * k, oy = H / 2 - (b.y + b.h / 2) * k, st = getComputedStyle(document.documentElement), col = n => st.getPropertyValue('--ln-' + n) || '#888';
-  for (const it of [...vis].sort((a, b) => (b.t === 'section') - (a.t === 'section'))) { const r = box(it); g.fillStyle = it.t === 'card' || it.t === 'doc' || it.t === 'image' ? st.getPropertyValue('--ink2') : col(it.c || 'gray'); g.globalAlpha = it.t === 'section' && !it.col ? .22 : .8; g.fillRect(r.x * k + ox, r.y * k + oy, Math.max(2, r.w * k), Math.max(2, r.h * k)); }
+  for (const it of [...vis].sort((a, b) => (b.t === 'section') - (a.t === 'section'))) { const r = box(it); g.fillStyle = it.t === 'card' || it.t === 'doc' || it.t === 'image' ? st.getPropertyValue('--ink2') : it.hx || col(it.c || 'gray'); g.globalAlpha = it.t === 'section' && !it.col ? .22 : .8; g.fillRect(r.x * k + ox, r.y * k + oy, Math.max(2, r.w * k), Math.max(2, r.h * k)); }
   g.globalAlpha = 1; if (view) { g.strokeStyle = st.getPropertyValue('--accent'); g.lineWidth = 3; g.strokeRect(view.x * k + ox, view.y * k + oy, view.w * k, view.h * k); } return { k, ox, oy };
 }
 let miniT = 0, miniM = null, allItems = [];
@@ -333,9 +344,15 @@ function flyBox(b, ms = 380, pad = 70, max = 1.4) {
 }
 function fitAll(ms) { if (structural) { computeVis(); structural = false; } const b = union([...S.items.values()].filter(i => !hid.get(i.id)).map(itemBox)); if (b && [...S.items.values()].some(i => i.t === 'section')) { const e = b.h * .07; b.y -= e; b.h += e; } flyBox(b, ms); }
 function flyTo(ids, ms) { // 若在收起的領域裡，先打開
-  act(() => { for (const id of ids) { let p = get(id)?.p; const s = new Set(); while (p && get(p) && !s.has(p)) { s.add(p); if (get(p).col) upd(p, { col: false }); p = get(p).p; } } }); if (structural) { computeVis(); structural = false; wake(); }
+  const tr = new Set(), s = new Set(), open = id => { const it = get(id); if (!it || s.has(id)) return; s.add(id); const p = it.p && get(it.p), m = it.mp && get(it.mp); if (p?.col) upd(p.id, { col: false }); if (m?.fold) { upd(m.id, { fold: undefined }); tr.add(m.id); } if (p) open(p.id); if (m) open(m.id); if (it.on) open(it.on); };
+  act(() => { ids.forEach(open); if (tr.size) { computeVis(); for (const r of new Set([...tr].map(i => rootOf(i)?.id))) if (r && !get(r).free) layoutTree(r); } }, true); if (structural) { computeVis(); structural = false; wake(); }
   flyBox(union(ids.map(get).filter(Boolean).map(itemBox)), ms, 110, 1.2);
 }
-addEventListener('resize', () => { camDirty = true; wake(); });
+// 轉橫向或改視窗大小：畫面正中央那一點留在正中央。只有高度變（鍵盤、網址列）就不動
+let vp = [innerWidth, innerHeight], vpT = 0;
+addEventListener('resize', () => {
+  const [w, h] = vp, turn = w !== innerWidth || Date.now() - vpT < 700; vp = turn ? [innerWidth, innerHeight] : [w, h]; if (w !== innerWidth) vpT = Date.now();
+  if (S.present) slide(0); else if (turn && !Edit.id) { S.cam.x += (innerWidth - w) / 2; S.cam.y += (innerHeight - h) / 2; clearTimeout(setCam.t); setCam.t = setTimeout(saveCam, 400); } camDirty = true; wake();
+});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { camDirty = true; wake(); });
 new MutationObserver(() => { const t = document.documentElement.dataset.theme; if (t !== LOOK.theme) { if (LOOK.theme) return applyLook(); hostTheme = t; } camDirty = true; wake(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
