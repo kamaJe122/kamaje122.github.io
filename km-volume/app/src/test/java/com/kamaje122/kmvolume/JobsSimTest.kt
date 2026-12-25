@@ -106,7 +106,7 @@ fun simulate(segs: List<Seg>, s: Settings, tapP: TapProfile, volDb: (Double) -> 
     val parts = segs.mapIndexed { i, g -> synth(g, 100L + i) }
     val x = DoubleArray(parts.sumOf { it.size }); val bounds = mutableListOf(0); var o = 0
     parts.forEach { it.copyInto(x, o); o += it.size; bounds += o }
-    val c = LevelController(); val out = DoubleArray(x.size); val tapSig = DoubleArray(x.size)
+    val c = LevelController(); val rd = TapReader(); val out = DoubleArray(x.size); val tapSig = DoubleArray(x.size)
     val gains = ArrayList<Double>(); val srcs = ArrayList<Double?>()
     var kc = 0.0; var g = 0.0; var cEnv = -120.0; var lEnv = -120.0
     val hop = FS / 10; val w = (win * FS).toInt()
@@ -139,7 +139,8 @@ fun simulate(segs: List<Seg>, s: Settings, tapP: TapProfile, volDb: (Double) -> 
             Loudness.kCorrectionDb(Dsp.fft8(tapSig.copyOfRange(e - 1024, e)), FS.toDouble())?.let { kc += (it - kc) * 0.2 }
             Loudness.lufs(rms, kc)
         } else null
-        g = c.step(lufs?.let { tap.toSource(it, c.gainDb) }, 0.1, s.targetLufs.toDouble(), s.maxBoostDb.toDouble(), s.maxCutDb.toDouble(), s.mode)
+        val m = rd.read(lufs, tap, c.gainDb, 0.1)
+        if (!m.hold) g = c.step(m.sourceLufs, 0.1, s.targetLufs.toDouble(), s.maxBoostDb.toDouble(), s.maxCutDb.toDouble(), s.mode)
         gains += g; srcs += c.sourceLufs
         i += hop
     }

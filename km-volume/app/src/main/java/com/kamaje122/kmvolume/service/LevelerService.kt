@@ -29,6 +29,7 @@ import com.kamaje122.kmvolume.audio.LevelController
 import com.kamaje122.kmvolume.audio.Route
 import com.kamaje122.kmvolume.audio.RouteReader
 import com.kamaje122.kmvolume.audio.SourceMeter
+import com.kamaje122.kmvolume.audio.TapReader
 import com.kamaje122.kmvolume.audio.TapState
 import com.kamaje122.kmvolume.audio.TonePlayer
 import com.kamaje122.kmvolume.ui.MainActivity
@@ -48,6 +49,7 @@ class LevelerService : Service() {
     private val engine = DspEngine()
     private val meter = SourceMeter()
     private val controller = LevelController()
+    private val reader = TapReader()
 
     private var lastTick = 0L
     private var lastHealthCheck = 0L
@@ -156,15 +158,20 @@ class LevelerService : Service() {
         val now = SystemClock.elapsedRealtime()
         attachError = engine.attach()
         if (canMeter()) meter.open()?.let { Log.w(TAG, it) } else meter.close()
-        controller.reset()
+        resetLevel()
         refreshRoute()
         lastHealthCheck = now
         lastSignal = now
     }
 
+    private fun resetLevel() {
+        controller.reset()
+        reader.reset()
+    }
+
     private fun refreshRoute() {
         val r = routes.current()
-        if (r.type != route.type) controller.reset()
+        if (r.type != route.type) resetLevel()
         route = r
         lastRouteCheck = SystemClock.elapsedRealtime()
     }
@@ -207,19 +214,21 @@ class LevelerService : Service() {
         engine.setParams(params(s, tap, bypass = inCall, metered = meter.running))
         when {
             inCall || !meter.running -> {
-                controller.reset()
+                resetLevel()
                 engine.setGain(0.0)
             }
             else -> {
                 val measured = if (playing) meter.lufs() else null
                 if (measured != null) lastSignal = now
-                val source = measured?.let { tap.toSource(it, controller.gainDb) }
-                engine.setGain(
-                    controller.step(
-                        source, dt, s.targetLufs.toDouble(),
-                        s.maxBoostDb.toDouble(), s.maxCutDb.toDouble(), s.mode,
-                    ),
-                )
+                val r = reader.read(measured, tap, controller.gainDb, dt)
+                if (!r.hold) {
+                    engine.setGain(
+                        controller.step(
+                            r.sourceLufs, dt, s.targetLufs.toDouble(),
+                            s.maxBoostDb.toDouble(), s.maxCutDb.toDouble(), s.mode,
+                        ),
+                    )
+                }
             }
         }
         publish(status, tap, playing, now)
@@ -252,7 +261,8 @@ class LevelerService : Service() {
     private fun calibrate() {
         fun finish(msg: String) = LiveState.flow.update { it.copy(calibration = msg) }
 
-        if (!meter.running) return finish("❌ 需要先允許「響度偵測」權限")
+        if (!canMeter()) return finish("❌ 需要先允許「響度偵測」權限")
+        if (!meter.running) return finish("❌ 響度偵測沒有啟動，請把「音量統一」關掉再打開")
         if (attachError != null) return finish("❌ 音效沒有掛上，無法校正")
         if (audio.mode != AudioManager.MODE_NORMAL) return finish("❌ 通話中無法校正")
         LiveState.flow.update { it.copy(status = Status.CALIBRATING, calibration = null) }
@@ -292,7 +302,7 @@ class LevelerService : Service() {
             track.release()
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, originalVolume, 0)
             audio.abandonAudioFocusRequest(focus)
-            controller.reset()
+            resetLevel()
             engine.setGain(0.0)
         }
     }
