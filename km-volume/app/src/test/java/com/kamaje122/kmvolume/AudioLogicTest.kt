@@ -5,6 +5,7 @@ import com.kamaje122.kmvolume.audio.LevelController
 import com.kamaje122.kmvolume.audio.Loudness
 import com.kamaje122.kmvolume.audio.Mode
 import com.kamaje122.kmvolume.audio.TapProfile
+import com.kamaje122.kmvolume.audio.TapReader
 import com.kamaje122.kmvolume.audio.TapState
 import com.kamaje122.kmvolume.service.LevelerService
 import org.junit.Assert.assertEquals
@@ -105,5 +106,44 @@ class AudioLogicTest {
         val p = TapProfile(true, false, true)
         assertEquals(8 to p, SettingsStore.decode(SettingsStore.encode(8, p)))
         assertNull(SettingsStore.decode("壞掉的資料"))
+    }
+
+    @Test fun `大聲內容結束後安靜，下一支小聲影片很快聽得到`() {
+        val c = LevelController()
+        assertEquals(-10.0, c.run(-8.0, 15.0), 0.3)
+        assertEquals(0.0, c.run(null, 6.0), 0.001)
+        assertTrue(c.run(-28.0, 2.0) > 7)
+    }
+
+    @Test fun `講話停頓不放大底噪，太久才當成小聲內容`() {
+        for (m in Mode.entries) {
+            val c = LevelController()
+            val g = c.run(-24.0, 15.0, m)
+            assertEquals(g, c.run(-48.0, 10.0, m), 0.001)
+            assertTrue(c.run(-48.0, 25.0, m) > g + 4)
+        }
+    }
+
+    @Test fun `自然風格保留強弱，標準風格拉齊`() {
+        fun spread(m: Mode): Double {
+            val c = LevelController()
+            val soft = -30.0 + c.run(-30.0, 20.0, m)
+            return -14.0 + c.run(-14.0, 5.0, m) - soft
+        }
+        assertTrue(spread(Mode.GENTLE) > 4.5)
+        assertEquals(0.0, spread(Mode.STANDARD), 0.5)
+    }
+
+    @Test fun `按音量鍵後先等舊音量離開量測視窗`() {
+        val r = TapReader()
+        val p = TapProfile(volumeScaled = true, postGain = false)
+        repeat(20) { r.read(-28.0, TapState(p, -10.0), 0.0, 0.1) }
+        assertEquals(-18.0, r.read(-28.0, TapState(p, -10.0), 0.0, 0.1).sourceLufs!!, 1e-9)
+        assertTrue(r.read(-28.0, TapState(p, -30.0), 0.0, 0.1).hold)
+        repeat(10) { r.read(-48.0, TapState(p, -30.0), 0.0, 0.1) }
+        assertEquals(-18.0, r.read(-48.0, TapState(p, -30.0), 0.0, 0.1).sourceLufs!!, 1e-9)
+        // 藍牙訊號沒乘上音量，不用等
+        val bt = TapProfile(volumeScaled = false, postGain = false)
+        assertEquals(-18.0, r.read(-18.0, TapState(bt, -5.0), 0.0, 0.1).sourceLufs!!, 1e-9)
     }
 }

@@ -17,7 +17,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -59,6 +65,8 @@ fun HomeScreen(
         }
     }
 
+    CalibrationCard(s, live, meterAllowed, actions.calibrate)
+
     updateBlock?.let { Section("程式內更新") { it() } }
 
     val colors = seriesColors()
@@ -82,6 +90,29 @@ fun HomeScreen(
             "目標響度", s.targetLufs, Settings.TARGET_RANGE, { "$it LUFS" },
             "往右比較大聲。實際大小仍用手機音量鍵控制，這裡決定每支影片要對齊的基準。",
         ) { v -> actions.update { it.copy(targetLufs = v) } }
+    }
+}
+
+/** 沒校正時用猜的，可能差到十幾 dB，所以在首頁提醒；按「稍後」這次先收起來。 */
+@Composable
+private fun CalibrationCard(s: Settings, live: LiveState, meterAllowed: Boolean, calibrate: () -> Unit) {
+    var hiddenFor by rememberSaveable { mutableIntStateOf(0) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val ready = s.enabled && meterAllowed && live.routeType != 0
+    if (!ready || live.status == Status.ERROR) return
+    if (s.profiles.containsKey(live.routeType)) {
+        if (asked) live.calibration?.let { Text(it, Modifier.padding(horizontal = 4.dp)) }
+        return
+    }
+    if (hiddenFor == live.routeType) return
+    val busy = live.status == Status.CALIBRATING
+    Section("🎯 先校正「${live.routeLabel}」") {
+        Text("還沒校正時只能用猜的，音量可能差很多。播約 3 秒測試音就好，會先暫停正在播放的內容。")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { asked = true; calibrate() }, enabled = !busy) { Text(if (busy) "校正中…" else "開始校正") }
+            TextButton(onClick = { hiddenFor = live.routeType }, enabled = !busy) { Text("稍後") }
+        }
+        if (asked) live.calibration?.let { Text(it) }
     }
 }
 

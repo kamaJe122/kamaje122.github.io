@@ -5,11 +5,15 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.kamaje122.kmvolume.audio.Mode
+import com.kamaje122.kmvolume.audio.TapProfile
 import com.kamaje122.kmvolume.service.LevelerService
 import com.kamaje122.kmvolume.service.LiveState
 import com.kamaje122.kmvolume.service.Sample
@@ -68,6 +72,20 @@ class AppTest {
         shot("home")
         ui.onNodeWithText("夜間").performScrollTo().performClick()
         assertEquals(Mode.NIGHT, s.mode)
+    }
+
+    @Test fun `沒校正時首頁提醒，校正過就不顯示`() {
+        var count = 0
+        var s by mutableStateOf(Settings(enabled = true))
+        ui.setContent { KmTheme { AppFrame { HomeScreen(s, live, true, Actions(calibrate = { count++ }), null) } } }
+        shot("home-calibrate")
+        ui.onNodeWithText("開始校正").performClick()
+        assertEquals(1, count)
+        s = s.copy(profiles = mapOf(2 to TapProfile(true, false, true)))
+        ui.onNodeWithText("開始校正").assertDoesNotExist()
+        s = Settings(enabled = true)
+        ui.onNodeWithText("稍後").performClick()
+        ui.onNodeWithText("開始校正").assertDoesNotExist()
     }
 
     @Config(sdk = [35], qualifiers = "w360dp-h1500dp-night-xhdpi", fontScale = 1.3f)

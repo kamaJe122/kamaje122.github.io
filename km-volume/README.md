@@ -16,9 +16,9 @@
 | 功能 | 說明 |
 |---|---|
 | 響度偵測 | `Visualizer` 的 RMS 加上 FFT 算出的 K 權重，近似 LUFS；每 0.1 秒一次 |
-| 自動增益 | 快壓慢抬；安靜時不放大雜音 |
-| 三種風格 | 自然／標準／夜間 |
-| 校正 | 測試音量出量測點是在音量鍵、增益之前或之後，每種輸出裝置各存一份 |
+| 自動增益 | 快壓慢抬；停頓時不放大底噪（最多等 15 秒），安靜 3 秒後歸零重新開始 |
+| 三種風格 | 自然（開頭對齊，之後保留上下 6 dB 的強弱）／標準／夜間 |
+| 校正 | 測試音量出量測點是在音量鍵、增益之前或之後，每種輸出裝置各存一份；沒校正時首頁會提醒 |
 | 其他 | 快速設定磁磚、開機自動啟動、程式內更新（核對 SHA-256） |
 
 ## 限制
@@ -33,6 +33,8 @@
 ```bash
 ./gradlew testDebugUnitTest lintDebug assembleRelease
 ```
+
+24 種職業的聲音模擬平常略過，要跑：`KM_JOBS=<輸出資料夾> ./gradlew testDebugUnitTest --tests '*Jobs*'`
 
 合併進 `main` 後，`.github/workflows/km-volume.yml` 會建置並更新 `km-volume-latest` Release，App 讀其中的 `latest.json`。
 版本號是該 workflow 的執行序號。
