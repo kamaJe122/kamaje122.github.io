@@ -21,6 +21,7 @@ window.LYWEB = (() => {
       await new Promise(r => setTimeout(r, Math.min(400 * 2 ** i, 4000)));
     }
   };
+  const q0 = new URLSearchParams(location.search).get('s'), share = q0 != null ? (/^[a-z2-7]{20,40}$/.test(q0) ? q0 : 'x') : null; // 別人分享的連結：只讀那一份，不碰這台的內容
   const app = FB.initializeApp(CONFIG, 'km-whiteboard'), auth = FB.getAuth(app), fs = FB.getFirestore(app); auth.languageCode = 'zh-TW';
   if (LOCAL && /[?&]emu/.test(location.search)) { FB.connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(fs, 'localhost', 8080); }
   // 這台裝置上次登入的是誰：不同帳號的暫存分開放
@@ -28,7 +29,7 @@ window.LYWEB = (() => {
   const UK = CONFIG.projectId === 'km-line-card' ? 'lyweb.uid' : `lyweb.${CONFIG.projectId}.uid`, old = UK === 'lyweb.uid' ? null : store(localStorage, 'lyweb.uid'), ns = store(localStorage, UK) || 'guest';
   let user = null, tok = store(sessionStorage, 'lyweb.drive');
   let hold = false; // 登入視窗還沒收好之前先不要重新整理
-  function settle() { const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, UK) || 'guest')) return; store(localStorage, UK, user ? user.uid : null); location.reload(); }
+  function settle() { if (share) return; const id = user ? user.uid : 'guest'; if (hold || id === (store(localStorage, UK) || 'guest')) return; store(localStorage, UK, user ? user.uid : null); location.reload(); }
   const ready = new Promise(res => { const T = setTimeout(() => res(null), 8000); let first = true; FB.onAuthStateChanged(auth, u => { clearTimeout(T); user = u; if (first) { first = false; res(u); } settle(); }); });
   const provider = () => { const p = new FB.GoogleAuthProvider(); p.addScope(SCOPE); if (user?.email) p.setCustomParameters({ login_hint: user.email }); return p; };
   const keepTok = r => { const a = FB.GoogleAuthProvider.credentialFromResult(r)?.accessToken; if (a) { tok = { a, u: r.user.uid, e: Date.now() + 55 * 6e4 }; store(sessionStorage, 'lyweb.drive', tok); } };
@@ -62,7 +63,19 @@ window.LYWEB = (() => {
   const rid = () => [...crypto.getRandomValues(new Uint8Array(15))].map(x => 'abcdefghijklmnopqrstuvwxyz234567'[x & 31]).join('');
   const assets = { async upload(b) { b = await fit(b); const id = 'fb:' + rid(); await IDBput(id, b); const w = FB.setDoc(FB.doc(fs, root('blobs/' + id.slice(3))), { t: b.type || 'image/jpeg', b: FB.Bytes.fromUint8Array(new Uint8Array(await b.arrayBuffer())) }); w.catch(() => { }); return { id }; } };
   let IDBput = async () => { };
-  async function fetchBlob(ref) { if (!user) return null; try { const s = await FB.getDoc(FB.doc(fs, root('blobs/' + ref.slice(3)))); if (!s.exists()) return null; const d = s.data(); return new Blob([d.b.toUint8Array()], { type: /^image\/[\w.+-]+$/.test(d.t) ? d.t : 'image/jpeg' }); } catch { return null; } }
+  async function fetchBlob(ref) { if (share) return shareGet('i_' + ref.slice(3)); if (!user) return null; try { const s = await FB.getDoc(FB.doc(fs, root('blobs/' + ref.slice(3)))); if (!s.exists()) return null; const d = s.data(); return new Blob([d.b.toUint8Array()], { type: /^image\/[\w.+-]+$/.test(d.t) ? d.t : 'image/jpeg' }); } catch { return null; } }
+
+  // ── 只能看的分享：shares/{編號} 有連結就讀得到，只有本人能寫；內容和圖片放在底下的 p ──
+  const sref = (id, k) => FB.doc(fs, k ? `shares/${id}/p/${k}` : `shares/${id}`);
+  async function shareGet(k) { try { const s = await FB.getDoc(sref(share, k)); if (!s.exists()) return null; const d = s.data(); return d.s ?? new Blob([d.b.toUint8Array()], { type: /^image\/[\w.+-]+$/.test(d.t) ? d.t : 'image/jpeg' }); } catch (e) { if (k[0] === 'j') throw e; return null; } }
+  const sharing = {
+    share, shareGet, shareId: () => (rid() + rid()).slice(0, 26), shareOn: (f, e) => FB.onSnapshot(sref(share), s => { if (s.exists() || !s.metadata.fromCache) f(s.exists() ? s.data() : null); }, e),
+    shareHead: async id => { const s = await FB.getDoc(sref(id)); return s.exists() ? s.data() : null; }, sharePut: (id, o) => FB.setDoc(sref(id), { ...o, o: user.uid }),
+    async sharePart(id, k, v) { if (typeof v === 'string') return FB.setDoc(sref(id, k), { s: v }); const b = await fit(v); return FB.setDoc(sref(id, k), { t: b.type || 'image/jpeg', b: FB.Bytes.fromUint8Array(new Uint8Array(await b.arrayBuffer())) }); }, sharePartDel: (id, k) => FB.deleteDoc(sref(id, k)),
+    async shareDel(id) { const h = await sharing.shareHead(id); if (!h) return; for (const k of [...Array.from({ length: h.k || 0 }, (_, i) => 'j_' + i), ...(h.im || []).map(r => 'i_' + r.slice(3))]) await FB.deleteDoc(sref(id, k)); await FB.deleteDoc(sref(id)); },
+  };
+  /** 網頁的標題：免費的 Microlink（第一次用會先問過） */
+  async function meta(u) { const r = await rawFetch('https://api.microlink.io/?' + new URLSearchParams({ url: u }), { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (r.status === 429) throw { code: 'limit' }; const j = await r.json(); return j?.status === 'success' ? { title: String(j.data?.title || '').replace(/\s+/g, ' ').trim(), text: String(j.data?.description || '').replace(/\s+/g, ' ').trim() } : null; }
 
   // ── 雲端硬碟 ──
   const DRV = LOCAL && window.__drive || 'https://www.googleapis.com';
@@ -84,16 +97,20 @@ window.LYWEB = (() => {
       const r = await fetch(to, { method: 'PUT', body: f }); if (!r.ok) throw { code: 'tool_error', message: '上傳中斷 ' + r.status }; return shape(await r.json());
     },
   };
-  window.claude = { use: async n => { if (n === 'mcp') { await ready; return mcp; } if (n === 'db' || n === 'assets') { await ready; return user ? { db, assets }[n] : null; } return null; } };
+  const driveBytes = async id => new Uint8Array(await (await drive(`/drive/v3/files/${encodeURIComponent(id)}?alt=media`)).arrayBuffer());
+  const driveTrash = id => drive(`/drive/v3/files/${encodeURIComponent(id)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: '{"trashed":true}' });
+  window.claude = { use: async n => { if (share) return null; if (n === 'mcp') { await ready; return mcp; } if (n === 'db' || n === 'assets') { await ready; return user ? { db, assets }[n] : null; } return null; } };
 
   // ── 可以直接嵌進白板的網址 ──
+  /** 影片從第幾秒開始：t=90、t=1m30s、start=90 */
+  const ytAt = u => { try { const x = new URL(u), t = x.searchParams.get('t') || x.searchParams.get('start') || x.searchParams.get('time_continue') || x.hash.match(/[#&]t=([\dhms]+)/)?.[1] || ''; if (/^\d+s?$/.test(t)) return parseInt(t); const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; } catch { return 0; } };
   function frameUrl(it) {
     const u = it.url || '', r = encodeURIComponent(it.ref || ''), h = (() => { try { return new URL(u).hostname; } catch { return ''; } })();
     switch (it.kind) {
       case 'gdoc': return r && `https://docs.google.com/document/d/${r}/preview`; case 'gsheet': return r && `https://docs.google.com/spreadsheets/d/${r}/preview`; case 'gslide': return r && `https://docs.google.com/presentation/d/${r}/preview`; case 'gdraw': return r && `https://docs.google.com/drawings/d/${r}/preview`;
       case 'gform': return u.replace(/\/(edit|viewform|preview).*$/, '') + '/viewform?embedded=true'; case 'gfile': return r && `https://drive.google.com/file/d/${r}/preview`; case 'gfolder': return r && `https://drive.google.com/embeddedfolderview?id=${r}#grid`;
       case 'canva': { const m = u.match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]{8,}))?/); return m && m[2] ? `https://www.canva.com/design/${m[1]}/${m[2]}/view?embed` : null; /* 沒有公開檢視連結的私人設計，Canva 不讓別的網頁顯示 */ }
-      case 'yt': return r && `https://www.youtube-nocookie.com/embed/${r}`; case 'notion': case 'npg': case 'ndb': return /\.notion\.site$/.test(h) && it.ref ? `https://${h}/ebd/${r}` : null;
+      case 'yt': return r && `https://www.youtube-nocookie.com/embed/${r}${ytAt(u) ? '?start=' + ytAt(u) : ''}`; case 'notion': case 'npg': case 'ndb': return /\.notion\.site$/.test(h) && it.ref ? `https://${h}/ebd/${r}` : null;
     } return null;
   }
   /** 有些網站允許直接拿縮圖（雲端硬碟要這個瀏覽器有登入 Google） */
@@ -107,7 +124,7 @@ window.LYWEB = (() => {
   if ('serviceWorker' in navigator && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => { });
   // Android「分享」到這個 App 的網址
   const q = new URLSearchParams(location.search), shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (shared) history.replaceState(null, '', location.pathname);
-  return { net,
+  return { net, ...sharing, meta, driveBytes, driveTrash, noDrive: e => ['off', 'signin', 'drive_auth'].includes(e?.code),
     version: VERSION, ns, old, oldDone: () => store(localStorage, 'lyweb.uid', null), hasBoard: async id => (await FB.getDoc(FB.doc(fs, root('boards/' + id)))).exists(), ready, get user() { return user; }, idToken: async () => user ? user.getIdToken() : null, signIn, signOut, linkDrive, hasDrive: () => !!okTok(), frameUrl, thumbUrl, shotUrl, fetchBlob, set putBlob(f) { IDBput = f; }, latest, update, shared,
     get canInstall() { return !!bip; }, async install() { const e = bip; if (!e) return; bip = null; e.prompt(); await e.userChoice; }, standalone: matchMedia('(display-mode:standalone)').matches,
     _test: LOCAL ? { auth, FB, fs, token: a => { tok = { a, u: user.uid, e: Date.now() + 36e5 }; } } : undefined,

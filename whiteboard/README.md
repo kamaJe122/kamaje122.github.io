@@ -14,7 +14,8 @@
 | `source/src` | 白板程式 |
 | `source/web` | 線上版專用：Google 登入、Firestore 同步、雲端硬碟上傳、離線與安裝 |
 | `relay.txt` | Notion 轉接站的程式，貼進自己的 Google Apps Script 用（由 `source/web/relay.txt` 產生） |
-| `vendor` | Firebase SDK、PDF.js |
+| `rules.txt` | 資料庫規則，分享畫面的「複製規則」會讀它（由 `source/web/firestore.rules` 產生） |
+| `vendor` | Firebase SDK、PDF.js、掃條碼（ZXing）、圖片文字辨識（Tesseract，`vendor/ocr`，用到才下載） |
 
 ## 資料放哪裡（Firestore，`whiteboards/{自己的 uid}/` 底下）
 
@@ -23,8 +24,12 @@
 | `boards/{板}`、`boards/{板}/items/{物件}` | 白板和上面的東西 |
 | `bin/{板}_{物件}` | 最近刪除，30 天後自動清掉 |
 | `meta/recent` | 最近打開 |
+| `meta/settings`、`meta/brand` | 設定（含每週備份）、記住的色碼 |
+| `hist/…`、`histx/…` | 回到之前的版本：每塊白板每天一份（目錄、壓縮後的內容） |
 
-外觀（淺色、深色、字體大小）和打到一半的字只存在那台裝置。
+分享出去的白板另外存一份在最外層的 `shares/{編號}`（內容在 `shares/{編號}/p/`）：有連結的人只能看，按「停止分享」就刪掉。
+
+外觀（淺色、深色、字體大小、語言）和打到一半的字只存在那台裝置。還沒登入時放進來的檔案也先存在那台裝置，登入後自動補傳。
 
 ## 更新
 
@@ -41,7 +46,7 @@
 
 - Authentication → Sign-in method 啟用 Google
 - Authentication → Settings → Authorized domains 要有 `kamaje122.github.io`
-- Firestore Database 的 Rules 貼上 `source/web/firestore.rules`，只允許本人讀寫
+- Firestore Database 的 Rules 貼上 `source/web/firestore.rules`：白板只有本人能讀寫；`shares` 有連結的人能看。規則改了要自己到 Firebase 主控台貼上並按 Publish，推到 GitHub 不會自動生效
 - Google Cloud 要啟用 Google Drive API
 
 ## Notion 自動更新（轉接站）
@@ -56,6 +61,22 @@
 - 每次請求都會向 Google 核對登入證明，只有轉接站主人的帳號能用
 - 只放行固定幾個讀取用的 Notion 網址，其他一律拒絕
 
+## 會連到哪些外面的服務
+
+| 服務 | 什麼時候 |
+|---|---|
+| Google（登入、Firestore、雲端硬碟） | 登入之後 |
+| Microlink | 抓網頁的畫面和標題，第一次會先問；免費額度用完就停，隔天再抓 |
+| 自己的 Apps Script | 設定了 Notion 自動更新才有 |
+
+圖片文字辨識和掃條碼都在裝置上跑，圖片不會傳出去。
+
+## 英文介面
+
+程式裡的字一律寫中文，`source/src/13-en.js` 是中文對英文的對照表。`el()`、`toast()`、`dialog()` 會自動翻，
+使用者自己寫的內容要用 `U()` 包起來或放在 `own()` 裡，才不會被翻掉。
+加了新的中文字，就在對照表補一行；沒補的會直接顯示中文。
+
 ## 使用的開放原始碼
 
-Firebase JS SDK（Apache-2.0）、PDF.js（Apache-2.0）、Lucide 圖示（ISC）、字型 Noto Sans TC、Barlow、霞鶩文楷 TC（SIL OFL，由 Google Fonts 載入）
+Firebase JS SDK（Apache-2.0）、PDF.js（Apache-2.0）、Tesseract.js 與 tessdata（Apache-2.0）、ZXing for JS（Apache-2.0／MIT）、Lucide 圖示（ISC）、字型 Noto Sans TC、Barlow、霞鶩文楷 TC（SIL OFL，由 Google Fonts 載入）
