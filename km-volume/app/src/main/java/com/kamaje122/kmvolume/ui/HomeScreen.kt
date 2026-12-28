@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kamaje122.kmvolume.Settings
 import com.kamaje122.kmvolume.audio.Mode
+import com.kamaje122.kmvolume.audio.SoundKind
 import com.kamaje122.kmvolume.service.LiveState
 import com.kamaje122.kmvolume.service.Status
 import kotlin.math.abs
@@ -77,6 +78,15 @@ fun HomeScreen(
         HistoryChart(live.history, s.targetLufs, colors)
     }
 
+    Section("要統一哪些聲音") {
+        SoundKind.entries.forEach { k ->
+            SwitchRow("${k.emoji} ${k.label}", k.hint, k !in s.offKinds) { on ->
+                actions.update { it.copy(offKinds = if (on) it.offKinds - k else it.offKinds + k) }
+            }
+        }
+        Hint("關閉的聲音一播放，整支手機就先不調整，播完自動恢復。")
+    }
+
     Section("調整風格") {
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Mode.entries.forEach { m ->
@@ -119,6 +129,7 @@ private fun CalibrationCard(s: Settings, live: LiveState, meterAllowed: Boolean,
 fun gainText(live: LiveState): String {
     val g = live.gainDb.roundToInt()
     return when {
+        live.offKind != null -> "${live.offKind.label}已關閉統一，保持原本音量"
         live.sourceLufs == null -> "播放影片後，這裡會顯示調了多少"
         abs(g) < 1 -> "音量剛好，不用調整"
         g > 0 -> "原本偏小聲，幫你調大 $g dB"
@@ -162,6 +173,7 @@ private fun statusText(on: Boolean, live: LiveState): String = when {
     !on -> "打開後，所有 App 的影片和音樂會變成差不多大聲"
     live.status == Status.OFF -> "啟動中…"
     live.status == Status.ERROR -> "${Status.ERROR.text}：${live.error.orEmpty()}"
+    live.offKind != null -> "${live.offKind.label}播放中：${live.status.text}"
     live.routeLabel.isBlank() -> live.status.text
     else -> "${live.status.text}（${live.routeLabel}）"
 }

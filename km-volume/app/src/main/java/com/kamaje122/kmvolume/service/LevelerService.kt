@@ -14,6 +14,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -28,6 +29,7 @@ import com.kamaje122.kmvolume.audio.DspEngine
 import com.kamaje122.kmvolume.audio.LevelController
 import com.kamaje122.kmvolume.audio.Route
 import com.kamaje122.kmvolume.audio.RouteReader
+import com.kamaje122.kmvolume.audio.SoundKind
 import com.kamaje122.kmvolume.audio.SourceMeter
 import com.kamaje122.kmvolume.audio.TapReader
 import com.kamaje122.kmvolume.audio.TapState
@@ -58,6 +60,21 @@ class LevelerService : Service() {
     private var lastRouteCheck = 0L
     private var route = Route(0, "")
     private var attachError: String? = null
+
+    private var usages: Set<Int> = emptySet()
+
+    /** 有聲音開始或結束就馬上重算，鬧鐘一響不用等下一輪。 */
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+            val now = usagesOf(configs)
+            if (now == usages) return
+            usages = now
+            handler.removeCallbacks(tick)
+            tick.run()
+        }
+    }
+
+    private fun usagesOf(configs: List<AudioPlaybackConfiguration>) = configs.map { it.audioAttributes.usage }.toSet()
 
     private val tick = object : Runnable {
         override fun run() {
@@ -113,6 +130,8 @@ class LevelerService : Service() {
             audio.registerAudioDeviceCallback(deviceCallback, handler)
             handler.post {
                 openAll()
+                usages = usagesOf(audio.activePlaybackConfigurations)
+                audio.registerAudioPlaybackCallback(playbackCallback, handler)
                 tick.run()
             }
         } else if (intent?.action == ACTION_REFRESH) {
@@ -187,6 +206,7 @@ class LevelerService : Service() {
         if (now - lastRouteCheck > 1000) refreshRoute()
         if (now - lastHealthCheck > 5000) {
             lastHealthCheck = now
+            usages = usagesOf(audio.activePlaybackConfigurations) // 萬一漏接通知，5 秒內補回來
             if (!engine.healthy) attachError = engine.attach()
             // 開機時系統可能先不給讀取，或正在播卻 10 秒量不到（量測器掛在舊的輸出上）：重開
             if (playing && canMeter() && (!meter.running || now - lastSignal > 10_000)) {
@@ -196,6 +216,16 @@ class LevelerService : Service() {
         }
 
         val inCall = audio.mode != AudioManager.MODE_NORMAL
+        val offKind = SoundKind.playingOff(s.offKinds, usages, inCall)
+        if (offKind != null) {
+            engine.suspend(true)
+            engine.setGain(0.0)
+            resetLevel()
+            lastSignal = now
+            publish(if (attachError != null) Status.ERROR else Status.EXEMPT, null, playing, now, offKind)
+            return playing
+        }
+
         val tap = TapState(s.profileFor(route.type), routes.volumeDb(route))
         val status = when {
             attachError != null -> Status.ERROR
@@ -207,11 +237,13 @@ class LevelerService : Service() {
         }
 
         if (tap.muted) {
+            engine.suspend(false)
             publish(status, tap, playing, now)
             return playing
         }
 
         engine.setParams(params(s, tap, bypass = inCall, metered = meter.running))
+        engine.suspend(false)
         when {
             inCall || !meter.running -> {
                 resetLevel()
@@ -235,14 +267,15 @@ class LevelerService : Service() {
         return playing
     }
 
-    private fun publish(status: Status, tap: TapState, playing: Boolean, now: Long) {
-        val source = controller.sourceLufs.takeIf { playing && !tap.muted }
+    private fun publish(status: Status, tap: TapState?, playing: Boolean, now: Long, offKind: SoundKind? = null) {
+        val source = controller.sourceLufs.takeIf { playing && tap?.muted == false }
         val addPoint = playing && now - lastHistory >= 500
         if (addPoint) lastHistory = now
         LiveState.flow.update { old ->
             old.copy(
                 status = status,
                 error = attachError,
+                offKind = offKind,
                 sourceLufs = source,
                 gainDb = controller.gainDb,
                 routeType = route.type,
@@ -265,7 +298,8 @@ class LevelerService : Service() {
         if (!meter.running) return finish("❌ 響度偵測沒有啟動，請把「音量統一」關掉再打開")
         if (attachError != null) return finish("❌ 音效沒有掛上，無法校正")
         if (audio.mode != AudioManager.MODE_NORMAL) return finish("❌ 通話中無法校正")
-        LiveState.flow.update { it.copy(status = Status.CALIBRATING, calibration = null) }
+        LiveState.flow.update { it.copy(status = Status.CALIBRATING, calibration = null, offKind = null) }
+        engine.suspend(false)
 
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(TonePlayer.ATTRS)
@@ -315,6 +349,7 @@ class LevelerService : Service() {
 
     override fun onDestroy() {
         audio.unregisterAudioDeviceCallback(deviceCallback)
+        audio.unregisterAudioPlaybackCallback(playbackCallback)
         handler.removeCallbacksAndMessages(null)
         handler.post {
             meter.close()

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.kamaje122.kmvolume.BuildConfig
 import com.kamaje122.kmvolume.Settings
+import com.kamaje122.kmvolume.audio.SoundKind
 import com.kamaje122.kmvolume.service.LiveState
 import com.kamaje122.kmvolume.service.Status
 
@@ -32,6 +33,7 @@ fun SettingsScreen(
         Overview("目標響度", "${s.targetLufs} LUFS")
         Overview("調整範圍", "+${s.maxBoostDb}／-${s.maxCutDb} dB")
         Overview("校正", if (calibrated) "✅ ${live.routeLabel}已校正" else "⚪ 使用預設值")
+        Overview("統一的聲音", (SoundKind.entries - s.offKinds).joinToString("、") { it.label }.ifEmpty { "全部關閉" })
         Overview("開機自動啟動", if (s.startOnBoot) "✅ 開啟" else "⚪ 關閉")
         Overview("版本", "v${BuildConfig.VERSION_NAME}")
     }

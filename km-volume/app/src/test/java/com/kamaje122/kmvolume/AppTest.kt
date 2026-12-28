@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioAttributes
+import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.kamaje122.kmvolume.audio.Mode
+import com.kamaje122.kmvolume.audio.SoundKind
 import com.kamaje122.kmvolume.audio.TapProfile
 import com.kamaje122.kmvolume.service.LevelerService
 import com.kamaje122.kmvolume.service.LiveState
@@ -103,6 +106,83 @@ class AppTest {
         listOf("📋 功能總覽", "🎚️ 音量調整", "🎯 校正", "🔐 權限與啟動", "🔄 程式內更新", "ℹ️ 關於與限制")
             .forEach { ui.onNodeWithText(it).assertExists() }
         shot("settings")
+    }
+
+    @Test fun `四種聲音可以個別開關`() {
+        var s by mutableStateOf(Settings(enabled = true))
+        ui.setContent { KmTheme { AppFrame { HomeScreen(s, live, true, Actions(update = { f -> s = f(s) }), null) } } }
+        assertEquals(setOf(SoundKind.ALARM, SoundKind.CALL), s.offKinds)
+        for (k in SoundKind.entries) {
+            val before = k in s.offKinds
+            repeat(2) { i ->
+                ui.onNodeWithText("${k.emoji} ${k.label}").performScrollTo().performClick()
+                ui.waitForIdle()
+                assertEquals(if (i == 0) !before else before, k in s.offKinds)
+            }
+        }
+    }
+
+    @Config(sdk = [35], qualifiers = "w320dp-h2600dp-night-xhdpi", fontScale = 1.8f)
+    @Test fun `鬧鐘響時首頁說明保持原音，深色大字體`() {
+        val l = LiveState(status = Status.EXEMPT, offKind = SoundKind.ALARM, routeType = 2, routeLabel = "手機喇叭")
+        ui.setContent { KmTheme { AppFrame { HomeScreen(Settings(true), l, true, Actions(), null) } } }
+        ui.onNodeWithText("鬧鐘播放中：保持原本音量").assertExists()
+        shot("home-alarm-dark")
+    }
+
+    @Test fun `判斷正在播放的是不是關掉的類型`() {
+        val media = AudioAttributes.USAGE_MEDIA
+        val off = SoundKind.DEFAULTS_OFF
+        assertEquals(SoundKind.ALARM, SoundKind.playingOff(off, setOf(media, AudioAttributes.USAGE_ALARM), false))
+        assertEquals(SoundKind.CALL, SoundKind.playingOff(off, setOf(AudioAttributes.USAGE_NOTIFICATION_RINGTONE), false))
+        assertEquals(SoundKind.CALL, SoundKind.playingOff(off, emptySet(), true))
+        assertEquals(null, SoundKind.playingOff(off, setOf(media, AudioAttributes.USAGE_NOTIFICATION), false))
+        assertEquals(SoundKind.MEDIA, SoundKind.playingOff(setOf(SoundKind.MEDIA), setOf(media), false))
+        assertEquals(null, SoundKind.playingOff(emptySet(), setOf(AudioAttributes.USAGE_ALARM), true))
+    }
+
+    @Test fun `聲音開關會保存，舊版升級沿用預設`() {
+        val c = RuntimeEnvironment.getApplication()
+        fun reopen(): SettingsStore { // 等於關掉 App 再打開：重新從手機讀設定
+            SettingsStore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+            return SettingsStore.get(c)
+        }
+        c.getSharedPreferences("settings", 0).edit().clear().putBoolean("enabled", true).commit()
+        assertEquals(SoundKind.DEFAULTS_OFF, reopen().value.offKinds)
+        SettingsStore.get(c).update { it.copy(offKinds = emptySet()) }
+        assertEquals(emptySet<SoundKind>(), reopen().value.offKinds)
+        SettingsStore.get(c).update { it.copy(offKinds = setOf(SoundKind.MEDIA)) }
+        assertEquals(setOf(SoundKind.MEDIA), reopen().value.offKinds)
+    }
+
+    @Test fun `鬧鐘一響背景服務就放手，停了恢復，打開鬧鐘開關則不放手`() {
+        val c = RuntimeEnvironment.getApplication()
+        val store = SettingsStore.get(c)
+        store.update { Settings(enabled = true) }
+        val am = shadowOf(c.getSystemService(AudioManager::class.java))
+        val service = Robolectric.buildService(LevelerService::class.java, Intent()).create().startCommand(0, 1)
+        fun play(vararg usage: Int) = am.setActivePlaybackConfigurationsFor(
+            usage.map { AudioAttributes.Builder().setUsage(it).build() }, true,
+        )
+        fun waitKind(k: SoundKind?) {
+            val end = System.currentTimeMillis() + 7000
+            while (LiveState.flow.value.let { it.status == Status.OFF || it.offKind != k } && System.currentTimeMillis() < end) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+            assertEquals(k, LiveState.flow.value.offKind)
+        }
+        waitKind(null)
+        play(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_ALARM)
+        waitKind(SoundKind.ALARM)
+        play(AudioAttributes.USAGE_MEDIA)
+        waitKind(null)
+        play(AudioAttributes.USAGE_ALARM)
+        waitKind(SoundKind.ALARM)
+        store.update { it.copy(offKinds = emptySet()) }
+        play(AudioAttributes.USAGE_ALARM, AudioAttributes.USAGE_MEDIA) // 模擬環境的時間不會自己走，用聲音變化觸發下一輪
+        waitKind(null)
+        service.destroy()
     }
 
     @Test fun `設定會保存`() {
