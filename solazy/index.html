@@ -256,6 +256,8 @@
             </div>
         </div>
     </div>
+    <script src="../km-maps.js"></script>
+    <script>window.KMMaps ||= { tag: () => '', auto() {} };</script>
     <script>
     // ====== 全域狀態/切換 ======
     function setStatus(msg, img) {
@@ -302,7 +304,7 @@
             const base64 = await fileToBase64(file);
             cardProgress.style.width='50%';
             setStatus('名片辨識中...', base64);
-            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyD3McoKeSkz7WovvznaKk9uWf_Q1CDGHVw',{
+            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=AIzaSyD3McoKeSkz7WovvznaKk9uWf_Q1CDGHVw',{
                 method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({contents:[{parts:[
                     {text:'請辨識這張圖片中的名片資訊，並以 JSON 格式返回以下字段：name（姓名）, title（職稱）, company（公司）, phone（電話）, email（信箱）, address（地址）, website（網站）。如果某字段無法辨識，請設為 "未知"。'},
@@ -324,6 +326,7 @@
                 地址: c.address||cardFieldHint.地址,
                 網站: c.website||cardFieldHint.網站
             };
+            KMMaps.auto(obj.地址, obj.公司); // 認完再跟 Google 地圖核對一次
             cardContacts.unshift(obj);
             cardRender();
             setStatus('名片辨識完成', base64);
@@ -345,6 +348,7 @@
                     ${cardFieldHtml(c,'電話','📱')}
                     ${cardFieldHtml(c,'信箱','📧')}
                     ${cardFieldHtml(c,'地址','📍')}
+                    ${KMMaps.tag(c.地址,c.公司)}
                     ${cardFieldHtml(c,'網站','🌐')}
                 </div>
                 <button class="main-btn" onclick="cardExportContact(${i})">加入通訊錄</button>
@@ -421,7 +425,7 @@
             const base64 = await fileToBase64(file);
             scheduleProgress.style.width='50%';
             setStatus('行程辨識中...', base64);
-            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyD3McoKeSkz7WovvznaKk9uWf_Q1CDGHVw',{
+            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=AIzaSyD3McoKeSkz7WovvznaKk9uWf_Q1CDGHVw',{
                 method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({contents:[{parts:[
                     {text:'請辨識這張圖片中的行程資訊，並以 JSON 格式返回以下字段：title（活動名稱）, date（日期，格式 YYYY-MM-DD）, startTime（開始時間，HH:MM）, endTime（結束時間，HH:MM）, location（地點）, cost（費用）, notes（備註）。如果某字段無法辨識，請設為 "未知"。'},
@@ -444,6 +448,7 @@
         }
     }
     function scheduleShowRecognized(e, label) {
+        KMMaps.auto(e.location);
         const wrap = document.getElementById('schedule-list');
         const tempDiv = document.createElement('div');
         tempDiv.className = 'event-item';
@@ -452,6 +457,7 @@
                 <div class="event-title" data-field="title"><span class="field-icon">📌</span><span>${e.title} (${label})</span></div>
                 <div class="event-field" data-field="time"><span class="field-icon">🕒</span><span>${e.date} ${e.startTime} - ${e.endTime}</span></div>
                 <div class="event-field" data-field="location"><span class="field-icon">📍</span><span>${e.location}</span></div>
+                ${KMMaps.tag(e.location)}
                 <div class="event-field" data-field="cost"><span class="field-icon">💰</span><span>${e.cost}</span></div>
                 <div class="event-field" data-field="notes"><span class="field-icon">📝</span><span>${e.notes}</span></div>
             </div>
@@ -475,6 +481,7 @@
                     <div class="event-title" data-field="title"><span class="field-icon">📌</span><span>${e.title}</span></div>
                     <div class="event-field" data-field="time"><span class="field-icon">🕒</span><span>${e.date} ${e.startTime} - ${e.endTime}</span></div>
                     <div class="event-field" data-field="location"><span class="field-icon">📍</span><span>${e.location}</span></div>
+                    ${KMMaps.tag(e.location)}
                     <div class="event-field" data-field="cost"><span class="field-icon">💰</span><span>${e.cost}</span></div>
                     <div class="event-field" data-field="notes"><span class="field-icon">📝</span><span>${e.notes}</span></div>
                 </div>
@@ -547,7 +554,7 @@
         if(!text) return showError('請輸入文字');
         try {
             setStatus('文字辨識中...');
-            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyD3McoKeSkz7WovvznaKk9uWf_Q1CDGHVw',{
+            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=AIzaSyD3McoKeSkz7WovvznaKk9uWf_Q1CDGHVw',{
                 method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({contents:[{parts:[
                     {text:`請從以下文字中提取行程資訊，並以 JSON 格式返回以下字段：title（活動名稱）, date（日期，格式 YYYY-MM-DD）, startTime（開始時間，HH:MM）, endTime（結束時間，HH:MM）, location（地點）, cost（費用）, notes（備註）。如果某字段無法辨識，請設為 "未知"。文字內容：${text}`}

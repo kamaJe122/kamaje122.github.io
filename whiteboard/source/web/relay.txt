@@ -4,7 +4,8 @@
  *   白板（瀏覽器） ──你的 Google 登入──▶ 這支程式 ──Notion 金鑰──▶ Notion
  *
  * ・只准「讀」：下面 READ 名單以外的動作一律拒絕，不會改到你的 Notion。
- * ・也能幫你查 Google 地圖（評分、營業時間、電話、把地點存成清單），一樣只准查。
+ * ・也能幫你查 Google 地圖（評分、營業時間、電話、天氣、把地點存成清單），一樣只准查。
+ *   我的小島、智慧行程、智慧名片、智慧辦公也用同一個轉接站。
  * ・順便幫一般網頁抓封面圖和標題（cover），只看公開的網頁，不會帶你的登入。
  * ・只認你：每次都向 Google 查證登入的人，不是這支程式的主人就不回答。
  * ・Notion 和 Google 地圖的金鑰存在這個專案的 Script Properties（指令碼屬性），不會傳回白板。
@@ -13,14 +14,14 @@
  *       Execute as（執行身分）＝ Me（我）
  *       Who has access（誰可以存取）＝ Anyone（所有人）
  */
-const RELAY = 2;
+const RELAY = 3;
 const APP_KEY = '__KEY__'; // 白板登入系統的公開代號，本來就寫在網頁裡，不是密碼
 const ID = '[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}';
 const READ = {
   get: ['users/me', `pages/${ID}`, `pages/${ID}/markdown`, `databases/${ID}`, `data_sources/${ID}`, 'views', `views/${ID}`],
   post: [`data_sources/${ID}/query`, `views/${ID}/queries`], // 這兩個是「查詢」，不會改資料
 };
-const MAPS = ['resolve_maps_urls', 'search_places', 'resolve_names']; // Google 地圖只准用這幾個，都是「查」
+const MAPS = ['resolve_maps_urls', 'search_places', 'resolve_names', 'lookup_weather']; // Google 地圖只准用這幾個，都是「查」
 const QUERY = ['database_id', 'data_source_id', 'page_size', 'start_cursor', 'markdown_version'];
 
 /** 用瀏覽器直接打開網址時，看得到轉接站有沒有上線 */
