@@ -69,8 +69,9 @@
 ```
 
 - 貼上 `maps.app.goo.gl` 或 `google.com/maps/place/…` 的連結就是地點卡，程式在 `source/src/14-maps.js`
-- 要轉接站第 2 版（`RELAY = 2`）；舊版會在 設定 → Google 地圖 提示怎麼換
-- 金鑰用自己的 Maps Demo Key，存在 Apps Script 的 `MAPS_KEY`，只准用三個查詢功能
+- 要轉接站第 2 版；第 3 版（`RELAY = 3`）多了天氣。舊版會在 設定 → Google 地圖 提示怎麼換
+- 網站上的 我的小島、智慧行程、智慧名片、智慧辦公 也用同一個轉接站（`../km-maps.js`）
+- 金鑰用自己的 Maps Demo Key，存在 Apps Script 的 `MAPS_KEY`，只准用四個查詢功能
 - 查到的內容只留在當下的畫面，不存進 Firestore、備份或分享；畫面會寫「資料來自 Google Maps」
 
 ## 會連到哪些外面的服務

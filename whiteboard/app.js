@@ -4,7 +4,7 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.5.0', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.5.1', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
@@ -3576,7 +3576,7 @@ function enAll() { return {
   '地圖金鑰要放在你自己的轉接站裡，不會寫在網頁上。先把轉接站建好，只要做它的第 1 步。': 'The Maps key lives in your own relay, never in this page. Create the relay first; only its step 1 is needed.',
   '建立轉接站': 'Create the relay',
   '轉接站': 'Relay',
-  '你的轉接站是舊版，還不會查地圖。換成新程式就好，網址不會變。': 'Your relay is an old version that can\'t look up maps. Replace its code; the address stays the same.',
+  '你的轉接站是舊版。換成新程式就好，網址不會變。': 'Your relay is an old version. Replace its code; the address stays the same.',
   '打開之前做的那個專案，把編輯區的字': 'Open the project you made before and ',
   'Manage deployments（管理部署作業）': 'Manage deployments',
   '右上角鉛筆 ': 'Pencil at the top right: ',
@@ -3594,7 +3594,7 @@ function enAll() { return {
   '金鑰已經存好，可以用了。': 'The key is saved and ready.',
   '正在請 Google 地圖確認…': 'Checking with Google Maps…',
   '金鑰可以用。回到卡片按「評分、營業時間、電話」就查得到。': 'The key works. Go back to a card and press "Rating, hours, phone".',
-  '按了才會把店名送給 Google，查到的內容不會存進白板。': 'The place name is sent to Google only when you press the button. Results aren\'t saved on the board.',
+  '按了才會把店名送給 Google，查到的內容不會存進白板。設定一次，我的小島、智慧行程、智慧名片、智慧辦公也能一起用。': 'The place name is sent to Google only when you press the button. Results aren\'t saved on the board. Set it up once and My Island, Smart Trips, Smart Cards and Smart Office can use it too.',
   '移除地圖金鑰': 'Remove the Maps key',
   '地圖金鑰已經從轉接站刪掉。': 'The Maps key was deleted from the relay.',
   '地點卡按「評分、營業時間、電話」就會查；☰ 選單可以把地點全部存進 Google 地圖。': 'Press "Rating, hours, phone" on a place card to look it up; the ☰ menu saves all places to Google Maps.',
@@ -3978,13 +3978,13 @@ const Maps = (() => {
     const step = (n, t, ...b) => el('details', { class: 'stg' }, el('summary', {}, el('i', { class: 'num' }, n), B(t), el('span', {})), el('div', { class: 'in' }, b)), note = (m, t, ok) => { m.className = 'hint ' + (ok ? 'yes' : 'no'); m.textContent = Tr(t); }, busy = async (b, f) => { b.disabled = true; try { await f(); } finally { b.disabled = false; } }, link = (t, u, c = '') => el('a', { class: 'btn ' + c, href: u, target: '_blank', rel: 'noopener' }, icon('external-link'), t);
     const code = fetch('relay.txt?v=' + WEB.version).then(r => { if (!r.ok) throw 0; return r.text(); }); code.catch(() => { });
     const kf = el('input', { class: 'fi', id: 'gwk', type: 'password', placeholder: 'AIza…', autocomplete: 'off' }), first = el('div', {}, el('p', {}, '地圖金鑰要放在你自己的轉接站裡，不會寫在網頁上。先把轉接站建好，只要做它的第 1 步。'), el('div', { class: 'row' }, btn('建立轉接站', 'plus', () => { D.close(); WEB.relay.open(); }, 'pri')));
-    const renew = el('div', {}, el('p', {}, '你的轉接站是舊版，還不會查地圖。換成新程式就好，網址不會變。'), el('div', { class: 'row' }, btn('複製程式', 'copy', async () => { try { await navigator.clipboard.writeText(await code); toast('程式複製好了，去 Apps Script 貼上。'); } catch { toast('沒有複製成功，請按「看程式」自己全選複製。'); } }, 'pri'), link('打開 Apps Script', 'https://script.google.com/home'), link('看程式', 'relay.txt')),
+    const renew = el('div', {}, el('p', {}, '你的轉接站是舊版。換成新程式就好，網址不會變。'), el('div', { class: 'row' }, btn('複製程式', 'copy', async () => { try { await navigator.clipboard.writeText(await code); toast('程式複製好了，去 Apps Script 貼上。'); } catch { toast('沒有複製成功，請按「看程式」自己全選複製。'); } }, 'pri'), link('打開 Apps Script', 'https://script.google.com/home'), link('看程式', 'relay.txt')),
       el('ol', { class: 'stp' }, el('li', {}, '打開之前做的那個專案，把編輯區的字', B('全部刪掉'), '，貼上剛才複製的程式。'), el('li', {}, '按編輯區上面的磁碟片圖示 ', B('Save project to Drive（儲存專案）'), '。'), el('li', {}, '右上角藍色 ', B('Deploy（部署）'), ' → ', B('Manage deployments（管理部署作業）'), '。'), el('li', {}, '右上角鉛筆 ', B('Edit（編輯）'), ' → ', B('Version（版本）'), ' 選 ', B('New version（新版本）'), ' → 右下角 ', B('Deploy（部署）'), '。')), el('div', { class: 'row' }, btn('換好了，檢查', 'refresh-cw', e => busy(e.currentTarget, check), 'pri')));
     const S1 = step(1, '轉接站', first, renew, m1), S2 = step(2, '給它 Google 地圖金鑰', el('p', {}, '用 Google 的免費示範金鑰，不用信用卡，一天可以查 100 次。'), el('div', { class: 'row' }, link('取得免費金鑰', KEY_PAGE, 'pri')), el('label', { class: 'lb', for: 'gwk', style: 'margin-top:12px' }, '貼上金鑰（Maps Demo Key）'), kf, el('div', { class: 'row', style: 'margin-top:10px' }, btn('存進轉接站', 'lock', e => busy(e.currentTarget, putKey), 'pri')), m2);
-    const show = () => { first.hidden = WEB.relay.on(); renew.hidden = !st.old; [[S1, st.relay], [S2, st.key]].forEach(([e, v]) => { e.classList.toggle('done', !!v); $('summary>span', e).textContent = Tr(v ? '完成' : ''); }); S1.open = !st.relay; S2.open = !!st.relay; };
-    async function check() { if (!WEB.relay.on()) return; note(m1, '連接中…', 1); try { const h = await WEB.relay.post({ op: 'hello' }); st.old = !(h.relay >= 2); st.relay = !st.old; st.key = !!h.maps; setOn(st.key); note(m1, st.old ? '還是舊版。請確認「版本」有選 New version（新版本）。' : '轉接站是新版，可以查地圖。', !st.old); if (st.key) note(m2, '金鑰已經存好，可以用了。', 1); } catch (e) { note(m1, whyMap(e)); } show(); }
+    const show = () => { first.hidden = WEB.relay.on(); renew.hidden = !st.old; [[S1, st.relay && !st.old], [S2, st.key]].forEach(([e, v]) => { e.classList.toggle('done', !!v); $('summary>span', e).textContent = Tr(v ? '完成' : ''); }); S1.open = !st.relay || st.old; S2.open = !!st.relay; };
+    async function check() { if (!WEB.relay.on()) return; note(m1, '連接中…', 1); try { const h = await WEB.relay.post({ op: 'hello' }); st.old = !(h.relay >= 3); st.relay = h.relay >= 2; /* 第 2 版查得到地圖，第 3 版多了天氣 */ st.key = !!h.maps; setOn(st.key); note(m1, st.old ? '還是舊版。請確認「版本」有選 New version（新版本）。' : '轉接站是新版，可以查地圖。', !st.old); if (st.key) note(m2, '金鑰已經存好，可以用了。', 1); } catch (e) { note(m1, whyMap(e)); } show(); }
     async function putKey() { const k = kf.value.trim(); if (!st.relay) return note(m2, '請先完成第 1 步。'); if (!/^[\w-]{20,200}$/.test(k)) return note(m2, WEBWHY.relay_gbad); note(m2, '正在請 Google 地圖確認…', 1); try { await WEB.relay.post({ op: 'mapskey', key: k }); kf.value = ''; st.key = true; setOn(1); note(m2, '金鑰可以用。回到卡片按「評分、營業時間、電話」就查得到。', 1); show(); S2.open = true; } catch (e) { note(m2, whyMap(e)); } }
-    out.append(el('div', { class: 'flow' }, el('span', {}, icon('map'), '白板'), icon('chevron-right'), el('span', {}, icon('lock'), '你的轉接站'), icon('chevron-right'), el('span', {}, icon('map-pin'), 'Google 地圖')), el('p', { class: 'hint' }, '按了才會把店名送給 Google，查到的內容不會存進白板。'), S1, S2);
+    out.append(el('div', { class: 'flow' }, el('span', {}, icon('map'), '白板'), icon('chevron-right'), el('span', {}, icon('lock'), '你的轉接站'), icon('chevron-right'), el('span', {}, icon('map-pin'), 'Google 地圖')), el('p', { class: 'hint' }, '按了才會把店名送給 Google，查到的內容不會存進白板。設定一次，我的小島、智慧行程、智慧名片、智慧辦公也能一起用。'), S1, S2);
     const D = dialog({ title: 'Google 地圖', wide: true, body: out, foot: ready() && [btn('移除地圖金鑰', 'x', async () => { try { await WEB.relay.post({ op: 'mapskey', key: '' }); setOn(0); D.close(); toast('地圖金鑰已經從轉接站刪掉。'); } catch (e) { note(m2, whyMap(e)); } }, 'dan')] });
     show(); await check(); if (st.old) m1.textContent = '';
   }

@@ -8,7 +8,7 @@
   - 所有資料存在 localStorage，key = "ai-dongzi-island-3d-v1"
       S = { islandName, owner:{name, look}, isles:[{id,slot,name,note,theme}],
             people:[{id,name,task,status,isle,look,quests:[{id,text,done}]}],
-            xp, lastDay, guideDone, ui:{names,paused,bird,timeMode,hour} }
+            xp, lastDay, guideDone, ui:{names,paused,bird,timeMode,hour,wx,wxPlace} }
   - pets = [{id,kind(cat|dog|parrot=小鳥),name,isle,color,belly,pattern(COAT/BIRD_PAT),accent,collar,
              breed(mutt|shiba|chow),longHair,ears(prick|drop),pats}]（島嶼小動物）
   - items = [{id,type(ITEMS),x,z,y(高度),ry(方向弧度),s(大小),c:{顏色}}]（擺設模式放的家具）
@@ -270,7 +270,7 @@ html,body,#app{touch-action:none;overscroll-behavior:none}
 .relrow{display:flex;align-items:center;gap:8px;margin:4px 0;flex-wrap:wrap}.relrow>span{font-weight:700;min-width:5em}
 .ic2{display:flex;flex-direction:column;gap:6px;cursor:default}.ic2b{display:flex;gap:4px;flex-wrap:wrap}.ic2b .btn{min-height:36px;padding:4px 8px;font-size:12px}.tab small{opacity:.6;font-size:11px}
 .holdrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.holdrow label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}.holdrow select{min-height:44px;border-radius:12px;border:1.5px solid #e6dccb;padding:0 8px;font:inherit;font-weight:500;background:#fff;color:#2b2421;width:100%}
-</style></head><body>
+</style><script src="km-maps.js" defer></script></head><body>
 <div id="app">
   <div id="stage"></div>
   <div id="labels"></div>
@@ -355,9 +355,9 @@ html,body,#app{touch-action:none;overscroll-behavior:none}
    1. 常數
    ========================================================= */
 const KEY='ai-dongzi-island-3d-v1';
-const APP_VERSION='1.7.2';
-const APP_NOTES=['🟫 地板材質優化：島民、島主和小動物都能走上去，腳會踩在地板表面（不會陷進去），也不會被地板擋住'];
-const APP_OLD=['⛵ 出國紀錄島改成離島（坐船過去）','✈️ 出國紀錄島＋機票、🗺️ 12 國 47 個景點','☑️ 群組、🔎 搜尋、⚡ 效能模式、🔓 鎖定鈕、👕 吊嘎 V 領','☕ 咖啡吧用品、💡 燈具風扇、🍽️ 洗碗機菜梯、🧾 結帳櫃台零件、🔵 門牌','🚗 交通工具、紅綠燈、🐠 魚缸、外帶杯 logo、電話、🎄 聖誕節裝飾','⛲ 噴水池會噴水、🟫 地板材質＋小螃蟹、🪜 樓梯、🚇 隧道、🪨 石頭、🌉 橋樣式','🔄 物件 360° 旋轉','📍 新增物件放在你正在看的地方','🧱 牆壁可調長寬高、玻璃門、出菜口、招牌、告示牌、牛角椅；🍳 早午餐、漢堡、披薩、甜點、飲料；🐮 牛、黑柴犬','🥛 牛奶盒、旋奶機、鋼杯、冰杓、餐具、餐巾紙、衛生紙、抱枕','🐷 小豬、蛇、倉鼠、烏龜＋每種動物 5 種以上品種；💰 錢幣鈔票、信用卡、筆電、雨衣；☕ 咖啡廳桌椅、水杯、菜單','👀 編輯時預覽跟著捲動','🦜 鸚鵡嘴巴換顏色','😊 表情喜怒哀樂、💞 家人抱抱／同事聊天','👖 褲子看得出來了：長褲／短褲／阿伯西裝褲','🆕 電視、電視櫃、衣櫃、衣帽架；💪 身材可選；💇 中分；🧢 帽簷方向','✋ 左右手拿東西、🍽️ 髒碗盤洗手槽、🚧 不會穿過物件','⏳ 冰滴咖啡站新造型（單座）','🔒 物件預設鎖定，按 🔓 才能移動','🍳 鍋鏟、炒鍋、歐姆蛋、義大利麵、紅色電鍋、工業電扇、直立冰箱、調味料架、切片蛋糕櫃、收餐具推車','🧊 雙門冰箱、煎台、油鍋、電鍋、大烤箱、蛋糕櫃、禮品架、冰滴塔','🗓️ 島民作息、32 種職業、21 種工作動作','📲 安裝成 App、🔔 新版本通知','📥 匯入／匯出島嶼','☕ 熱吧機、收銀台、冰滴咖啡組','📋 擺設清單分組、搜尋']; 
+const APP_VERSION='1.8.0';
+const APP_NOTES=['🌧️ 小島有天氣了：晴、陰、雨、雪，在「時間」裡切換','🌏 也能跟著真實天氣：你那邊下雨，島上也下雨（要先在 KM 領域白板設定好 Google 地圖）'];
+const APP_OLD=['🟫 地板材質大家都能走上去','⛵ 出國紀錄島改成離島（坐船過去）','✈️ 出國紀錄島＋機票、🗺️ 12 國 47 個景點','☑️ 群組、🔎 搜尋、⚡ 效能模式、🔓 鎖定鈕、👕 吊嘎 V 領','☕ 咖啡吧用品、💡 燈具風扇、🍽️ 洗碗機菜梯、🧾 結帳櫃台零件、🔵 門牌','🚗 交通工具、紅綠燈、🐠 魚缸、外帶杯 logo、電話、🎄 聖誕節裝飾','⛲ 噴水池會噴水、🟫 地板材質＋小螃蟹、🪜 樓梯、🚇 隧道、🪨 石頭、🌉 橋樣式','🔄 物件 360° 旋轉','📍 新增物件放在你正在看的地方','🧱 牆壁可調長寬高、玻璃門、出菜口、招牌、告示牌、牛角椅；🍳 早午餐、漢堡、披薩、甜點、飲料；🐮 牛、黑柴犬','🥛 牛奶盒、旋奶機、鋼杯、冰杓、餐具、餐巾紙、衛生紙、抱枕','🐷 小豬、蛇、倉鼠、烏龜＋每種動物 5 種以上品種；💰 錢幣鈔票、信用卡、筆電、雨衣；☕ 咖啡廳桌椅、水杯、菜單','👀 編輯時預覽跟著捲動','🦜 鸚鵡嘴巴換顏色','😊 表情喜怒哀樂、💞 家人抱抱／同事聊天','👖 褲子看得出來了：長褲／短褲／阿伯西裝褲','🆕 電視、電視櫃、衣櫃、衣帽架；💪 身材可選；💇 中分；🧢 帽簷方向','✋ 左右手拿東西、🍽️ 髒碗盤洗手槽、🚧 不會穿過物件','⏳ 冰滴咖啡站新造型（單座）','🔒 物件預設鎖定，按 🔓 才能移動','🍳 鍋鏟、炒鍋、歐姆蛋、義大利麵、紅色電鍋、工業電扇、直立冰箱、調味料架、切片蛋糕櫃、收餐具推車','🧊 雙門冰箱、煎台、油鍋、電鍋、大烤箱、蛋糕櫃、禮品架、冰滴塔','🗓️ 島民作息、32 種職業、21 種工作動作','📲 安裝成 App、🔔 新版本通知','📥 匯入／匯出島嶼','☕ 熱吧機、收銀台、冰滴咖啡組','📋 擺設清單分組、搜尋']; 
 const STATUS={'進行中':'#2f9e5f','待辦':'#e9952a','穩定運作':'#3f84cf','暫停':'#8f847c','閒置':'#d9473a'};
 const STATUS_TIP={'進行中':'正在忙，快步走來走去','待辦':'在等你給東西，邊走邊舉手','穩定運作':'固定在跑，悠閒散步','暫停':'先放著，慢慢晃','閒置':'很久沒動，在打瞌睡'};
 const ICON={
@@ -862,7 +862,7 @@ if(!S)S={islandName:'',owner:{name:'',look:{skin:'#efc39f',hair:'#231d1b',style:
 if(!Array.isArray(S.pets))S.pets=[];
 if(!Array.isArray(S.items))S.items=[];
 S.items.forEach(it=>{delete it.locked;delete it.unlocked});
-S.ui=Object.assign({names:true,paused:false,bird:false,timeMode:'live',hour:12},S.ui||{});
+S.ui=Object.assign({names:true,paused:false,bird:false,timeMode:'live',hour:12,wx:'clear',wxPlace:''},S.ui||{});
 function save(){if(fresh&&!S.islandName)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* =========================================================
@@ -2406,7 +2406,42 @@ function applySky(h){let i=0;while(i<KEYS.length-2&&KEYS[i+1][0]<=h)i++;
   lampHeads.forEach(m=>m.material.emissiveIntensity=nightV*1.6);windows.forEach(m=>m.material.emissiveIntensity=nightV*0.9);
   starMat.opacity=Math.max(0,nightV-0.3)*1.2;bokeh.material.opacity=0.4+nightV*0.45;
   const day=h>=6&&h<=18.5;const ang=day?((h-6)/12.5)*Math.PI:((h<6?h+24:h)-18.5)/11.5*Math.PI;sun.position.set(Math.cos(ang)*55,12+Math.sin(ang)*55,30);
+  if(wxA.dim>0.01){const k=wxA.dim;cW.set(nightV>0.5?'#10162a':'#8b97a3');bg.lerp(cW,k*0.6);scene.fog.color.copy(bg);water.material.color.lerp(cW,k*0.4);
+    sun.intensity*=1-0.6*k;hemi.intensity*=1-0.1*k;starMat.opacity*=1-k;bokeh.material.opacity*=1-0.85*k}
   document.body.style.background='#'+bg.getHexString()}
+
+/* 天氣：自己選，或跟著真實天氣（km-maps.js → 自己的轉接站 → Google 地圖） */
+const WX_LIST=[['clear','☀️ 晴'],['cloud','☁️ 陰'],['rain','🌧️ 雨'],['snow','⛄ 雪'],['auto','🌏 跟著真實天氣']],WX_FX={clear:{dim:0,rain:0,snow:0},cloud:{dim:0.75,rain:0,snow:0},rain:{dim:1,rain:1,snow:0},snow:{dim:0.45,rain:0,snow:1}};
+const wxA={dim:0,rain:0,snow:0},cW=new THREE.Color(),WXH=34,WXKEY='island-weather';
+let wxReal=null,wxBusy=false,wxErr=null,wxNext=0;try{wxReal=JSON.parse(sessionStorage.getItem(WXKEY))}catch(e){}
+/* 雨是短線、雪是圓點，都放在一個跟著畫面中心走的大盒子裡 */
+const wxRain=(()=>{const n=1300,p=new Float32Array(n*6);for(let i=0;i<n;i++){const x=(Math.random()-0.5)*70,y=Math.random()*WXH,z=(Math.random()-0.5)*70,l=0.7+Math.random()*0.6;p.set([x,y,z,x+l*0.12,y+l,z],i*6)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xdcecf8,transparent:true,opacity:0,depthWrite:false,fog:false}));m.frustumCulled=false;m.visible=false;scene.add(m);return m})();
+const wxSnow=(()=>{const n=1100,p=new Float32Array(n*3);for(let i=0;i<n;i++)p.set([(Math.random()-0.5)*70,Math.random()*WXH,(Math.random()-0.5)*70],i*3);
+  const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');x.fillStyle='#fff';x.beginPath();x.arc(16,16,14,0,Math.PI*2);x.fill();
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=new THREE.Points(g,new THREE.PointsMaterial({size:0.95,map:new THREE.CanvasTexture(c),transparent:true,opacity:0,depthWrite:false,fog:false}));m.frustumCulled=false;m.visible=false;scene.add(m);return m})();
+function wxFresh(){return !!wxReal&&wxReal.place===S.ui.wxPlace&&Date.now()-wxReal.at<3*3600e3}
+function wxNow(){const k=S.ui.wx==='auto'?(wxFresh()?wxReal.k:'clear'):S.ui.wx;return WX_FX[k]?k:'clear'}
+function wxTick(dt){const to=WX_FX[wxNow()],low=perfLow(),s=Math.min(4,Math.max(1,camera.position.distanceTo(controls.target)/45));
+  for(const k in wxA)wxA[k]+=Math.max(-dt*0.7,Math.min(dt*0.7,to[k]-wxA[k]));
+  for(const [m,a,op,step] of [[wxRain,wxA.rain,0.55,6],[wxSnow,wxA.snow,0.95,3]]){m.visible=a>0.01;if(!m.visible)continue;
+    m.material.opacity=a*op;m.scale.setScalar(s);m.position.set(controls.target.x,0,controls.target.z);const p=m.geometry.attributes.position,q=p.array;m.geometry.setDrawRange(0,p.count/(low?2:1));if(S.ui.paused)continue;
+    if(step===6)for(let i=0;i<q.length;i+=6){let d=dt*30;if(q[i+1]-d<0)d-=WXH;q[i+1]-=d;q[i+4]-=d}
+    else for(let i=0;i<q.length;i+=3){q[i+1]-=dt*(1.8+(i%7)*0.15);if(q[i+1]<0)q[i+1]+=WXH;q[i]+=Math.sin(q[i+1]*0.6+i)*dt*0.5}
+    p.needsUpdate=true}}
+function wxKind(t,text){t=String(t||'')||String(text||'');if(/^CHANCE_OF/.test(t))return 'cloud';if(/SNOW|雪/.test(t))return 'snow';if(/RAIN|SHOWER|THUNDER|HAIL|STORM|雨|雷/.test(t))return 'rain';return /PARTLY|晴/.test(t)?'clear':/CLOUDY|FOG|HAZE|MIST|陰|多雲|霧/.test(t)?'cloud':'clear'}
+/* 一小時查一次；失敗 10 分鐘後再試，要先去設定的就等玩家自己按 */
+function wxFetch(force){if(S.ui.wx!=='auto'||!S.ui.wxPlace||wxBusy||!window.KMMaps)return;const now=Date.now();if(!force&&(now<wxNext||(wxFresh()&&now-wxReal.at<3600e3)))return;
+  const place=S.ui.wxPlace;wxBusy=true;wxErr=null;wxStat();
+  KMMaps.ask('lookup_weather',{location:{address:place},capabilities:['WEATHER'],languageCode:'zh-TW'}).then(r=>{const w=r.weather||r,c=w.weatherCondition||{},text=(c.description&&c.description.text)||'';if(!c.type&&!text)throw new Error('Google 地圖查不到「'+place+'」的天氣，換個寫法試試看，例如「台中市西區」。');
+      const deg=w.temperature&&w.temperature.degrees,at=w.attribution||{};wxReal={at:Date.now(),place,k:wxKind(c.type,text),text,deg:typeof deg==='number'?Math.round(deg):null,src:at.title||'Google Maps',url:/^https:\/\//.test(at.url||'')?at.url:''};wxNext=0;try{sessionStorage.setItem(WXKEY,JSON.stringify(wxReal))}catch(e){}})
+    .catch(e=>{wxErr=e;wxNext=e.fix?Infinity:Date.now()+600e3}).then(()=>{wxBusy=false;wxStat();if(S.ui.wx==='auto'&&S.ui.wxPlace!==place)wxFetch(true)})}
+function wxStatHTML(){if(!window.KMMaps)return '<div class="hint">真實天氣只有線上版查得到（kamaje122.github.io/myisland.html）。上面的晴、陰、雨、雪可以自己選。</div>';
+  if(wxBusy)return '<div class="hint">正在查天氣…</div>';if(!S.ui.wxPlace)return '<div class="hint">先填你在哪裡，島上就會跟著變天氣。</div>';
+  let h='';if(wxErr)h+='<div class="hint">'+esc(wxErr.message)+(wxFresh()?'':' 島上先放晴。')+'</div>';
+  if(wxFresh())h+='<div class="meta" style="margin-top:4px"><b>'+esc(wxReal.text||'')+(wxReal.deg==null?'':'　'+wxReal.deg+'°')+'</b>　'+fmtHour(new Date(wxReal.at).getHours()+new Date(wxReal.at).getMinutes()/60)+' 查的・資料來自 '+(wxReal.url?'<a href="'+esc(wxReal.url)+'" target="_blank" rel="noopener">'+esc(wxReal.src)+'</a>':esc(wxReal.src))+'</div>';
+  return h+'<div class="btnrow">'+(wxErr&&wxErr.fix?'<a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="'+esc(KMMaps.HOME)+'">打開 KM 領域白板</a>':'')+'<button type="button" class="btn" data-wxgo="1">🔄 現在更新</button></div>'}
+function wxStat(){const el=document.getElementById('wxStat');if(el)el.innerHTML=wxStatHTML()}
 
 /* =========================================================
    12. 長相預覽（小視窗裡轉圈圈的 3D 角色）
@@ -2811,9 +2846,11 @@ function render(){
     if(!S.people.length)h+='<div class="say">島上還沒有島民，按右上角橘色的「＋島民」請第一位搬進來。</div>';
     [{id:'hub',name:'主島'}].concat(S.isles).forEach(is=>{const ps=S.people.filter(p=>p.isle===is.id);h+='<div class="grp"><button class="btn" style="padding:3px 10px" data-goisle="'+is.id+'">'+(is.id==='hub'?'👑':'🏝️')+' '+esc(is.name)+'</button><span class="meta">'+ps.length+' 位</span></div>'+ps.map(personRow).join('');
       const pts=S.pets.filter(p=>p.isle===is.id);if(pts.length)h+='<div class="tabs" style="margin-bottom:6px">'+pts.map(p=>'<button type="button" class="tab" data-pet="'+p.id+'">'+PET_KIND[p.kind].emoji+' '+esc(p.name)+'</button>').join('')+'</div>'})}
-  else if(mode==='time'){sTitle.textContent='🕐 島上時間';const live=S.ui.timeMode==='live';
+  else if(mode==='time'){sTitle.textContent='🕐 時間與天氣';const live=S.ui.timeMode==='live';
     h+='<div class="timebig" id="tBig">'+fmtHour(simHour)+'</div><div class="btnrow"><button class="btn'+(live?' on':'')+'" data-tm="live">跟著現在時間</button><button class="btn'+(!live?' on':'')+'" data-tm="manual">手動調整</button></div>';
-    h+='<div style="margin-top:12px"><input type="range" id="tSlider" min="0" max="23.99" step="0.05" value="'+simHour.toFixed(2)+'" aria-label="拖曳調整時間"><div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div><div class="note">晚上路燈和窗戶會亮、天上有星星。</div>'}
+    h+='<div style="margin-top:12px"><input type="range" id="tSlider" min="0" max="23.99" step="0.05" value="'+simHour.toFixed(2)+'" aria-label="拖曳調整時間"><div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div><div class="note">晚上路燈和窗戶會亮、天上有星星。</div>'+
+      '<div class="grp">🌦️ 天氣</div>'+tabRow('','wx',WX_LIST,S.ui.wx,'wx');
+    if(S.ui.wx==='auto')h+='<div class="fld" style="margin-top:10px"><label for="wxPlace">你在哪裡</label><input type="text" id="wxPlace" maxlength="40" enterkeyhint="done" placeholder="例如：台中市西區" value="'+esc(S.ui.wxPlace)+'"></div><div id="wxStat" role="status">'+wxStatHTML()+'</div>'}
   else if(mode==='owner'){sTitle.textContent='👑 島主造型';if(!draft){draft={name:S.owner.name,look:Object.assign({},S.owner.look)};ownerBackup=JSON.parse(JSON.stringify(S.owner.look))}
     h+='<div class="fld"><label for="fON">島主名稱</label><input type="text" id="fON" maxlength="10" value="'+esc(draft.name)+'"></div><div id="oEditor"></div><button class="go" type="button" data-saveowner="1">💾 儲存造型</button>'}
   else if(mode==='group'){if(!multi)multi=[];sTitle.textContent='☑️ 群組（'+multi.length+' 個物件）';
@@ -3005,6 +3042,8 @@ sBody.addEventListener('click',e=>{const b=e.target.closest('button,input[type=c
   if(d.newp){openSheet('vform');draft.isle=d.newp;render();return}
   if(d.editisle){draft=null;openSheet('iform',d.editisle);return}
   if(d.deli){const dc=isleCenter(d.deli);S.people.forEach(p=>{if(p.home&&Math.hypot(p.home.x-dc.x,p.home.z-dc.z)<HEX_R)p.home=null});S.items=S.items.filter(it=>it.isle!==d.deli&&Math.hypot(it.x-dc.x,it.z-dc.z)>HEX_R*0.98);if(S.deco)delete S.deco[d.deli];S.people.forEach(p=>{if(p.isle===d.deli)p.isle='hub'});S.isles=S.isles.filter(i=>i.id!==d.deli);save();buildWorld();updateHud();closeSheet();setView(S.ui.bird,false);toast('小島沉入海底了 🌊');return}
+  if(d.wx){S.ui.wx=d.v;save();render();wxFetch();return}
+  if(d.wxgo){wxFetch(true);return}
   if(d.tm){S.ui.timeMode=d.tm==='live'?'live':'manual';if(d.tm!=='live')S.ui.hour=simHour;save();render();return}
   if(d.saveowner){const n=document.getElementById('fON').value.trim();S.owner.name=n||S.owner.name;S.owner.look=Object.assign({},draft.look);ownerBackup=null;draft=null;save();buildMe();updateHud();closeSheet();toast('✨ 造型更新完成');return}
   if(d.open){draft=null;if(d.open==='guide'){closeSheet();startGuide();return}openSheet(d.open);return}
@@ -3028,6 +3067,7 @@ sBody.addEventListener('submit',e=>{const f=e.target.closest('[data-addq]');if(!
   const p=S.people.find(x=>x.id===f.dataset.addq);if(!p)return;p.quests.push({id:uid(),text:t,done:false});save();if(byId[p.id])refreshQ(byId[p.id]);updateHud();render();
   const ni=sBody.querySelector('[data-addq] input');if(ni)ni.focus();guideHook('quest')});
 sBody.addEventListener('change',e=>{
+  if(e.target.id==='wxPlace'){S.ui.wxPlace=e.target.value.trim();wxErr=null;save();wxStat();wxFetch(true);return}
   if(mode==='sched'&&draft){if(e.target.id==='fJob'){draft.job=e.target.value;const st=sBody.scrollTop;render();sBody.scrollTop=st;return}if(e.target.id==='fHome'){draft.homeItem=e.target.value;const st=sBody.scrollTop;render();sBody.scrollTop=st;return}
   const bf=e.target.dataset&&e.target.dataset.bf;if(bf){const [k,ix]=bf.split('|'),b=draft.sched[+ix];if(b){if(e.target.value==='__pick'){startPick(+ix);return}b[k]=e.target.value;if(k==='scope'||k==='place'||k==='range'){const st=sBody.scrollTop;render();sBody.scrollTop=st}}return}}
   if(e.target.id==='imFile'){const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const t=document.getElementById('im');if(t)t.value=String(r.result||'');previewImport(String(r.result||''))};r.onerror=()=>toast('讀不到這個檔案');r.readAsText(f);return}if(e.target.id==='fIsle'&&draft){draft.isle=e.target.value;const th=isleTheme(draft.isle),L=Object.assign({},draft.look);if(!L.outfit||L.outfit==='uniform')L.shirt=th?th.shirt:HUB_SHIRT;L.capColor=L.capC||L.shirt;pvSet(L)}});
@@ -3139,7 +3179,8 @@ const clock=new THREE.Clock();let dayCheck=0;
 function loop(){const dt=Math.min(0.05,clock.getDelta());
   simHour=S.ui.timeMode==='live'?localHour():S.ui.hour;applySky(simHour);document.getElementById('railClock').textContent=fmtHour(simHour);
   if(mode==='time'){const b=document.getElementById('tBig');if(b)b.textContent=fmtHour(simHour);const sl=document.getElementById('tSlider');if(sl&&document.activeElement!==sl)sl.value=simHour.toFixed(2)}
-  dayCheck-=dt;if(dayCheck<=0){dayCheck=30;rollDay()}
+  dayCheck-=dt;if(dayCheck<=0){dayCheck=30;rollDay();if(!document.hidden)wxFetch()}
+  wxTick(dt);
   chars.forEach(v=>animChar(v,dt));pets.forEach(v=>animPet(v,dt));separate();tickHearts(dt);
   /* 島主 */
   if(me){meState.t+=dt;let wp=(meState.path&&meState.path.length)?meState.path[0]:null;
