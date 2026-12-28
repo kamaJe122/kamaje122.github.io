@@ -9,10 +9,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import com.kamaje122.kmvolume.BuildConfig
 import com.kamaje122.kmvolume.Settings
 import com.kamaje122.kmvolume.audio.SoundKind
+import com.kamaje122.kmvolume.permission.AppPermissions
 import com.kamaje122.kmvolume.service.LiveState
 import com.kamaje122.kmvolume.service.Status
 
@@ -71,6 +73,8 @@ fun SettingsScreen(
 
     Section("🔐 權限與啟動") {
         if (!meterAllowed) Button(onClick = actions.askMeter) { Text("允許響度偵測") }
+        val context = LocalContext.current
+        OutlinedButton(onClick = { AppPermissions.open(context) }) { Text("查看全部權限") }
         SwitchRow("開機自動啟動", "重開機後自動恢復運作", s.startOnBoot) { v ->
             actions.update { it.copy(startOnBoot = v) }
         }

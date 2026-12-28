@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmvolume.R
 import com.kamaje122.kmvolume.SettingsStore
+import com.kamaje122.kmvolume.permission.AppPermissions
 import com.kamaje122.kmvolume.service.LevelerService
 import com.kamaje122.kmvolume.service.LevelerTileService
 import com.kamaje122.kmvolume.service.LiveState
@@ -100,6 +101,17 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         meterAllowed = LevelerService.hasMeterPermission(this)
         LevelerService.resume(this) // 順便讓服務取得「使用期間」能力
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 在權限面板允許的，回來時馬上開始量
+        if (!meterAllowed && LevelerService.hasMeterPermission(this)) {
+            meterAllowed = true
+            LevelerService.refresh(this)
+        }
+        // 每一版第一次打開時，把還沒開的權限一次列出來
+        if (AppPermissions.due(this) > 0) AppPermissions.open(this)
     }
 
     private fun requestMissing() {
