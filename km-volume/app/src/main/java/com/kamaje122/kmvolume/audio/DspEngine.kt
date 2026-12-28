@@ -18,10 +18,11 @@ class DspEngine {
     private var dp: DynamicsProcessing? = null
     private var applied: Params? = null
     private var appliedGain = 0f
+    private var suspended = false
 
     val healthy: Boolean
         get() = try {
-            dp?.let { it.hasControl() && it.enabled } ?: false
+            dp?.let { it.hasControl() && (it.enabled || suspended) } ?: false
         } catch (_: RuntimeException) {
             false
         }
@@ -46,6 +47,15 @@ class DspEngine {
             Log.e(TAG, "attach failed", e)
             release()
             "這支手機拒絕全域音效（${e.message ?: e.javaClass.simpleName}）"
+        }
+    }
+
+    /** 播放的是關掉的聲音類型：整個音效關掉，聲音一點都不動。 */
+    fun suspend(on: Boolean) {
+        if (on == suspended) return
+        runFx {
+            it.enabled = !on
+            suspended = on
         }
     }
 
@@ -100,6 +110,7 @@ class DspEngine {
         dp = null
         applied = null
         appliedGain = 0f
+        suspended = false
     }
 
     private companion object {

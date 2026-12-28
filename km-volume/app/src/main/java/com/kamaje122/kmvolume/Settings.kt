@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.kamaje122.kmvolume.audio.Mode
 import com.kamaje122.kmvolume.audio.RouteReader
+import com.kamaje122.kmvolume.audio.SoundKind
 import com.kamaje122.kmvolume.audio.TapProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,8 @@ data class Settings(
     val autoCheckUpdate: Boolean = true,
     /** 輸出裝置類型 → 校正結果 */
     val profiles: Map<Int, TapProfile> = emptyMap(),
+    /** 關掉的聲音類型：播放時完全不調整 */
+    val offKinds: Set<SoundKind> = SoundKind.DEFAULTS_OFF,
 ) {
     fun profileFor(deviceType: Int): TapProfile =
         profiles[deviceType] ?: RouteReader.defaultProfile(deviceType)
@@ -48,6 +51,7 @@ class SettingsStore private constructor(private val sp: SharedPreferences) {
             .putBoolean("boot", s.startOnBoot)
             .putBoolean("autoUpdate", s.autoCheckUpdate)
             .putStringSet("profiles", s.profiles.map { (t, p) -> encode(t, p) }.toSet())
+            .putStringSet("offKinds", s.offKinds.map { it.name }.toSet())
             .apply()
         _flow.value = s
     }
@@ -63,6 +67,8 @@ class SettingsStore private constructor(private val sp: SharedPreferences) {
             startOnBoot = sp.getBoolean("boot", d.startOnBoot),
             autoCheckUpdate = sp.getBoolean("autoUpdate", d.autoCheckUpdate),
             profiles = sp.getStringSet("profiles", emptySet()).orEmpty().mapNotNull(::decode).toMap(),
+            offKinds = sp.getStringSet("offKinds", null)
+                ?.let { names -> SoundKind.entries.filter { it.name in names }.toSet() } ?: d.offKinds,
         )
     }
 
