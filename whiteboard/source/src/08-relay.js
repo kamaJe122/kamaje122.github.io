@@ -8,6 +8,8 @@ Object.assign(WEBWHY, {
   relay_login: '轉接站查不到你的登入，請把白板登出再登入一次。', relay_notyou: '這個轉接站是另一個 Google 帳號建的。請用建立它的那個帳號登入白板。',
   relay_nokey: '轉接站裡還沒有 Notion 金鑰。', relay_badkey: 'Notion 不接受這把金鑰。請確認有整段複製，開頭是 ntn_。', relay_expired: 'Notion 金鑰過期或被撤銷了，請換一把新的。',
   relay_quota: '今天問 Notion 的次數用完了，明天會自動恢復。', relay_scope: '轉接站的授權沒有給齊。請到 Apps Script 重新部署一次，出現勾選畫面時全部勾起來。',
+  relay_old: '轉接站是舊版，還不會查地圖。到設定 → Google 地圖，照步驟換成新程式。', relay_gkey: '轉接站裡還沒有 Google 地圖金鑰。', relay_gbad: '金鑰不對，請重新複製貼上一次。', relay_gquota: '今天查 Google 地圖的免費次數用完了，明天會恢復。', relay_gdown: 'Google 地圖暫時沒有回應，請晚點再試。',
+  relay_goff: '這把金鑰不能用在 Google 地圖 MCP。請用 Maps Demo Key，或在 Google Cloud 啟用「Maps Grounding Lite API」。',
   notion_404: '這把金鑰看不到這一頁。可能在另一個 Notion 工作區，或還沒分享給它。', notion_403: '這把金鑰沒有讀取內容的權限。',
 });
 WEB.relay = (() => {
@@ -23,7 +25,7 @@ WEB.relay = (() => {
     const ac = new AbortController(), T = setTimeout(() => ac.abort(), 80000); let r, j;
     try { r = await fetch(u, { method: 'POST', body: JSON.stringify({ ...o, t }), signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); j = await r.json(); }
     catch { throw { code: !navigator.onLine ? 'relay_offline' : ac.signal.aborted ? 'relay_slow' : 'relay_down' }; } finally { clearTimeout(T); }
-    if (!j?.ok) throw { code: 'relay_' + (j?.code || 'down'), message: j?.message }; return j;
+    if (!j?.ok) throw { code: 'relay_' + (/^maps/.test(o.op) && j?.relay < 2 ? 'old' : j?.code || 'down'), message: j?.message }; return j;
   }
   const Q = []; let qt = 0;
   const call = (p, q, b) => new Promise((ok, no) => { Q.push({ c: { p, ...(q && { q }), ...(b && { b }) }, ok, no }); qt ||= setTimeout(flush, 40); });
@@ -114,5 +116,7 @@ WEB.relay = (() => {
     dialog({ title: 'Notion 自動更新', wide: true, body: out, foot: [btn('重新勾選', 'refresh-cw', () => { ticks.clear(); LS.set('rw', []); out.querySelectorAll('input[type=checkbox]').forEach(i => i.checked = false); }), on() && btn('關掉自動更新', 'x', async () => { if (await confirmDlg('關掉 Notion 自動更新？', '卡片會停在現在的內容，轉接站裡的 Notion 金鑰也會刪掉。之後要再開，得重新給一次金鑰。', '關掉')) { await post({ op: 'forget' }).catch(() => { }); save(''); toast('已經關掉。Notion 那邊的金鑰也可以到 Personal access tokens（個人存取金鑰）撤銷。', null, 9000); document.querySelector('#rw')?.closest('.dlg')?.querySelector('header>.ib')?.click(); } }, 'dan')] });
     show(); if (on()) try { const h = await post({ op: 'hello' }); st.relay = true; st.key = h.key; if (h.s === 401) say(m2, why({ code: 'relay_expired' })); show(); } catch (e) { say(m1, why(e, 'Notion')); }
   }
-  return { url, on, wake, load, body, cover, keep, failed, open, get lastOk() { return lastOk; } };
+  /** Google 地圖（轉接站第 2 版才有） */
+  const maps = async (tool, a) => (await post({ op: 'maps', tool, a })).m;
+  return { url, on, wake, load, body, cover, keep, failed, open, post, maps, get lastOk() { return lastOk; } };
 })();

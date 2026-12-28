@@ -4,27 +4,29 @@
  *   白板（瀏覽器） ──你的 Google 登入──▶ 這支程式 ──Notion 金鑰──▶ Notion
  *
  * ・只准「讀」：下面 READ 名單以外的動作一律拒絕，不會改到你的 Notion。
+ * ・也能幫你查 Google 地圖（評分、營業時間、電話、把地點存成清單），一樣只准查。
  * ・順便幫一般網頁抓封面圖和標題（cover），只看公開的網頁，不會帶你的登入。
  * ・只認你：每次都向 Google 查證登入的人，不是這支程式的主人就不回答。
- * ・Notion 金鑰存在這個專案的 Script Properties（指令碼屬性），不會傳回白板。
+ * ・Notion 和 Google 地圖的金鑰存在這個專案的 Script Properties（指令碼屬性），不會傳回白板。
  *
  * 部署：Deploy（部署）→ New deployment（新增部署作業）→ Web app（網頁應用程式）
  *       Execute as（執行身分）＝ Me（我）
  *       Who has access（誰可以存取）＝ Anyone（所有人）
  */
-const RELAY = 1;
+const RELAY = 2;
 const APP_KEY = '__KEY__'; // 白板登入系統的公開代號，本來就寫在網頁裡，不是密碼
 const ID = '[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}';
 const READ = {
   get: ['users/me', `pages/${ID}`, `pages/${ID}/markdown`, `databases/${ID}`, `data_sources/${ID}`, 'views', `views/${ID}`],
   post: [`data_sources/${ID}/query`, `views/${ID}/queries`], // 這兩個是「查詢」，不會改資料
 };
+const MAPS = ['resolve_maps_urls', 'search_places', 'resolve_names']; // Google 地圖只准用這幾個，都是「查」
 const QUERY = ['database_id', 'data_source_id', 'page_size', 'start_cursor', 'markdown_version'];
 
 /** 用瀏覽器直接打開網址時，看得到轉接站有沒有上線 */
 function doGet() {
-  const has = !!PropertiesService.getScriptProperties().getProperty('NOTION_TOKEN');
-  return ContentService.createTextOutput(`KM 領域白板的 Notion 轉接站已經上線。\nNotion 金鑰：${has ? '已經存好' : '還沒存'}\n\n請把這一頁的網址貼回白板：選單 → 設定 → Notion 自動更新。`);
+  const P = PropertiesService.getScriptProperties(), has = k => P.getProperty(k) ? '已經存好' : '還沒存';
+  return ContentService.createTextOutput(`KM 領域白板的 Notion 轉接站已經上線。\nNotion 金鑰：${has('NOTION_TOKEN')}\nGoogle 地圖金鑰：${has('MAPS_KEY')}\n\n請把這一頁的網址貼回白板：選單 → 設定 → Notion 自動更新。`);
 }
 
 function doPost(e) {
@@ -45,8 +47,14 @@ function answer(q) {
   }
   if (q.op === 'forget') { P.deleteProperty('NOTION_TOKEN'); return { key: false }; }
   if (q.op === 'cover') return cover(String(q.url || ''));
+  if (q.op === 'mapskey') { // 空的 = 刪掉；存之前先試一次
+    const k = String(q.key || '').trim(); if (!k) { P.deleteProperty('MAPS_KEY'); return { maps: false }; }
+    if (!/^[\w-]{20,200}$/.test(k)) stop('gbad'); maps('resolve_names', { queries: [{ text: '台北101' }] }, k); P.setProperty('MAPS_KEY', k); return { maps: true };
+  }
+  const gkey = P.getProperty('MAPS_KEY');
+  if (q.op === 'maps') { if (!gkey) stop('gkey'); if (!MAPS.includes(q.tool)) stop('bad'); return { m: maps(q.tool, q.a || {}, gkey) }; }
   const key = P.getProperty('NOTION_TOKEN');
-  if (q.op === 'hello') { if (!key) return { key: false }; const r = notion([{ p: 'users/me' }], key.trim())[0]; return { key: r.s === 200, space: space(r.b), s: r.s }; }
+  if (q.op === 'hello') { const g = { maps: !!gkey }; if (!key) return { key: false, ...g }; const r = notion([{ p: 'users/me' }], key.trim())[0]; return { key: r.s === 200, space: space(r.b), s: r.s, ...g }; }
   if (!key) stop('nokey');
   if (!Array.isArray(q.calls) || q.calls.length > 40) stop('bad');
   return { r: notion(q.calls, key.trim()) };
@@ -87,6 +95,16 @@ function notion(calls, key) {
     left = again.concat(left);
   }
   return out;
+}
+
+/** Google 官方的地圖 MCP 伺服器：問一次、答一次 */
+function maps(tool, args, key) {
+  const r = UrlFetchApp.fetch('https://mapstools.googleapis.com/mcp', { method: 'post', contentType: 'application/json', headers: { 'X-Goog-Api-Key': key, Accept: 'application/json, text/event-stream' }, payload: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }), muteHttpExceptions: true });
+  const s = r.getResponseCode(), t = r.getContentText().trim(), json = x => { try { return JSON.parse(x); } catch (e) { return null; } };
+  const j = json(t[0] === '{' ? t : t.slice(t.indexOf('data:') + 5)) || {}, R = j.result || {}, said = String((R.content && R.content[0] && R.content[0].text) || ''), out = R.structuredContent || json(said); // 也可能包成 event stream
+  if (s === 200 && !j.error && !R.isError && out) return out;
+  const m = (j.error && j.error.message) || said || 'HTTP ' + s;
+  stop(/api key not valid|api key expired/i.test(m) ? 'gbad' : s === 429 || /quota|resource_exhausted|rate limit/i.test(m) ? 'gquota' : s === 401 || s === 403 || /permission denied|has not been used|is disabled/i.test(m) ? 'goff' : s >= 500 ? 'gdown' : 'gerr', m);
 }
 
 /** 公開網頁的標題、簡介、封面圖（網頁自己寫給別人分享用的 og:image；Canva 走官方的 oEmbed） */
