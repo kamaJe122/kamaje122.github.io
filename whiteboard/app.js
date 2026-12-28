@@ -4,7 +4,7 @@
 //   Google 雲端硬碟（只能碰這個 App 自己建立的檔案：drive.file）
 // ─────────────────────────────────────────────────────────────
 window.LYWEB = (() => {
-  const VERSION = '1.4.0', LOCAL = location.hostname === 'localhost';
+  const VERSION = '1.5.0', LOCAL = location.hostname === 'localhost';
   // Firebase 網頁設定：這些值本來就會出現在公開網頁裡，不是密碼；資料由 Firestore 安全規則保護
   const CONFIG = {  "apiKey": "AIzaSyCnX_qRJiWSqIE8YC4ycFj2G7o-qg1SgXA",  "authDomain": "km-whiteboard.firebaseapp.com",  "projectId": "km-whiteboard",  "appId": "1:1046769504769:web:0d75fa13f7cf7cc180e600"};
   const SCOPE = 'https://www.googleapis.com/auth/drive.file', store = (s, k, v) => { try { if (v === undefined) return JSON.parse(s.getItem(k)); v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)); } catch { return null; } };
@@ -133,6 +133,7 @@ window.LYWEB = (() => {
 {
 // Icons: Lucide (ISC License, Copyright (c) Lucide Icons and Contributors)
 const ICONS = {
+"map-pin": "<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/>",
 "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>",
 "pin-off": "<path d=\"M12 17v5\"/><path d=\"M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89\"/><path d=\"m2 2 20 20\"/><path d=\"M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11\"/>",
 "sun-moon": "<path d=\"M12 2v2\"/><path d=\"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715\"/><path d=\"M16 12a4 4 0 0 0-4-4\"/><path d=\"m19 5-1.256 1.256\"/><path d=\"M20 12h2\"/>",
@@ -1255,7 +1256,7 @@ let dragN = 0; const hasDrop = e => [...(e.dataTransfer?.types || [])].some(t =>
 addEventListener('dragenter', e => { if (!hasDrop(e)) return; e.preventDefault(); dragN++; if ([...e.dataTransfer.types].includes('Files')) $('#dropz').hidden = false; });
 addEventListener('dragover', e => { if (hasDrop(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
 addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('#dropz').hidden = true; } });
-addEventListener('drop', e => { dragN = 0; $('#dropz').hidden = true; if (!hasDrop(e) || document.querySelector('dialog[open]')) return; e.preventDefault(); if (S.ro) return roSay(); const p = evp(e), fs = [...e.dataTransfer.files], html = e.dataTransfer.getData('text/html'); if (fs.length) { const c = itemAt(p); if (fs.length === 1 && c?.t === 'card' && c.kind === 'web' && fs[0].type.startsWith('image/')) return setCover(c.id, fs[0]); return addFiles(fs, p); } const t = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'); if (t) addText(t.split('\n').filter(l => !l.startsWith('#')).join('\n').trim(), p, html); });
+addEventListener('drop', e => { dragN = 0; $('#dropz').hidden = true; if (!hasDrop(e) || document.querySelector('dialog[open]')) return; e.preventDefault(); if (S.ro) return roSay(); const p = evp(e), fs = [...e.dataTransfer.files], html = e.dataTransfer.getData('text/html'); if (fs.length) { const c = itemAt(p); if (fs.length === 1 && c?.t === 'card' && ['web', 'gmap'].includes(c.kind) && fs[0].type.startsWith('image/')) return setCover(c.id, fs[0]); return addFiles(fs, p); } const t = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'); if (t) addText(t.split('\n').filter(l => !l.startsWith('#')).join('\n').trim(), p, html); });
 // ───────── 新增、複製、刪除、排列 ─────────
 function addItem(o, opt = {}) {
   S.needFit = false; return act(() => { Grow.take(); const it = put({ id: uid(), z: maxZ() + 1, ...o }); if (o.p === undefined) { if (structural) computeVis(); const s = sectionAt(center(itemBox(it)), new Set([it.id])); if (s && !s.col) setP(it.id, s.id); } if (!opt.keep) { S.sel = new Set([it.id]); selDirty = true; } hello(); return get(it.id); });
@@ -1344,6 +1345,7 @@ function moreItems(one, n) {
     one && one.t !== 'conn' && { i: one.pin ? 'pin-off' : 'pin', t: one.pin ? '取消釘選' : '釘選', s: one.pin ? '' : '按放大鏡，第一排就是它', f: () => togglePin(one.id) },
     one?.t === 'card' && { i: 'square-pen', t: '改名稱', f: () => renameCard(one.id) }, one?.t === 'card' && { i: 'refresh-cw', t: '重新抓預覽', f: () => Preview.refresh(one.id) }, one?.t === 'card' && { i: 'image', t: '換封面圖', f: () => pickCover(one.id) }, one?.cov && { i: 'x', t: '拿掉封面圖', f: () => { quiet(one.id, { thumb: undefined, cov: undefined }); Preview.refresh(one.id); } },
     one?.t === 'image' && !one.url && { i: 'upload', t: '存到 Google 雲端硬碟', f: () => uploadImage(one.id) }, one?.t === 'image' && { i: 'crop', t: '裁切、旋轉', f: () => cropDlg(one.id) }, one?.t === 'image' && { i: 'captions', t: one.cap ? '改說明' : '加說明', f: () => addCap(one.id) }, one?.io && { i: 'undo-2', t: '換回裁切前的原圖', f: () => uncrop(one.id) },
+    WEB && !S.share && Maps.all(its).length > 0 && { i: 'map-pin', t: '存進 Google 地圖', f: () => Maps.save(its) },
     its.some(canOcr) && { i: 'scan-text', t: one?.ocr ? '看圖片裡的字' : '辨識圖片裡的字', s: one?.ocr ? '' : '之後用放大鏡就搜得到', f: () => one?.ocr ? ocrShow(one.id) : ocrRun(its.filter(canOcr).map(i => i.id)) },
     one && isPdf(one) && { i: 'files', t: 'PDF 攤開成一頁一頁', s: '可以直接在上面畫重點', f: () => pdfSpread(one.id) },
     one && ['note', 'text', 'shape', 'doc'].includes(one.t) && (one.tx || one.md) && { i: 'list-checks', t: '變成待辦清單', s: '一行一個勾選框', f: () => toTodo(one.id) },
@@ -1400,7 +1402,7 @@ function drawBar() {
   if (one && safeUrl(one.url)) add(el('a', { class: 'txb', href: one.url, target: '_blank', rel: 'noopener', style: 'background:var(--accent);color:var(--on-accent);text-decoration:none' }, icon('external-link'), '開啟'));
   const tight = small() && one, sec = tight && one.t === 'section'; if (!sec) for (const c of contactItems(one).slice(0, tight ? 1 : 2)) add(el('a', { class: 'txb', href: c.u, title: c.t, ...(c.u.startsWith('http') ? { target: '_blank', rel: 'noopener' } : 0) }, icon(c.i), c.n)); if (!sec) for (const c of dateItems(one).slice(0, 1)) add(el('button', { class: 'txb', title: c.t + ' ' + c.s, onclick: c.f }, icon(c.i), tight ? U(c.n.split(' ')[0]) : c.n)); const cd = sec || (tight && k.length > 0);
   if (one?.t === 'section') { add(el('button', { class: 'txb mv', 'data-mv': one.id, title: '按住拖曳，整塊領域和裡面的東西一起移動', onpointerdown: e => grabSec(e, one.id) }, icon('move'), isEN() ? 'Move' : '移動'), el('button', { class: 'txb', onclick: () => toggleSection(one.id) }, icon(one.col ? 'maximize-2' : 'minimize-2'), one.col ? '展開' : '收起')); if (!one.col) add(tb('把裡面排整齊', 'layout-grid', () => tidy(one.id))); }
-  if (one?.t === 'card' && one.kind === 'ndb') add(tb('顯示方式', 'eye', e => Preview.viewMenu(one.id, e.currentTarget))); if (one?.t === 'card') add(tb('放大預覽', 'maximize-2', () => openViewer(one.id)), tb('重新抓預覽', 'refresh-cw', () => Preview.refresh(one.id)));
+  if (one?.t === 'card' && one.kind === 'ndb') add(tb('顯示方式', 'eye', e => Preview.viewMenu(one.id, e.currentTarget))); if (one?.kind === 'gmap' && WEB) add(tb('評分、營業時間、電話', 'map-pin', () => Maps.info(one.id))); if (one?.t === 'card') add(tb('放大預覽', 'maximize-2', () => openViewer(one.id)), tb('重新抓預覽', 'refresh-cw', () => Preview.refresh(one.id)));
   if (one?.t === 'doc') add(tb('打開卡片', 'square-pen', () => openDoc(one.id))); if (one?.t === 'board') add(el('button', { class: 'txb', onclick: () => openBoard(one.ref) }, icon('layers'), '進入')); if (one && inTree(one)) add(tb('長出下層', 'git-branch-plus', () => addChild(one.id), { k: 'Tab' }), tb('樹狀圖排整齊', 'network', () => act(() => layoutTree(rootOf(one.id).id))));
   const cur = its[0].c, line = all('text', 'conn', 'ink', 'mind'); if (all('note', 'text', 'shape', 'conn', 'ink', 'mind', 'section', 'doc', 'table')) add(el('button', { class: `sw c-${cur || 'gray'}` + (line ? ' l' : ''), 'aria-label': '顏色', title: '顏色', onclick: e => menu([{ node: swatches(cur, c => { closeMenu(); act(() => { for (const i of its) { upd(i.id, { c, hx: undefined }); if (i.t === 'mind') for (const d of closure([i.id])) if (get(d).t === 'mind') upd(d, { c, hx: undefined }); } }); }, line, COLORS, its[0].hx || null) }], e.currentTarget), style: hxOk(its[0].hx) && `background:${its[0].hx}` }));
   if (one && sizable(one) && !small()) add(el('button', { class: 'txb szb', title: '輸入寬和高', onclick: sizeDlg }, `${Math.round(one.w)} × ${Math.round(one.h)}`)); if (one?.t === 'image') add(tb('裁切、旋轉', 'crop', () => cropDlg(one.id)), tb('加說明', 'captions', () => addCap(one.id)));
@@ -1432,7 +1434,7 @@ async function mainMenu(at) {
   menu([st === 'available' && { i: 'monitor-down', t: '安裝成 Windows App', s: '開始功能表會多一個圖示', f: () => d.install.request().then(r => r === 'failed' && toast('安裝沒有成功，請再試一次。')) }, { i: 'monitor-down', t: '電腦和手機怎麼打開', f: openInstall }, '-', { i: 'sparkles', t: 'AI 幫忙', f: aiDlg }, ...menuCore(), '-', { i: 'circle-question-mark', t: '怎麼用、快捷鍵', k: '?', f: openHelp }, { i: 'trash-2', t: '清空或重設', dan: true, f: resetDlg }], at);
 }
 /** 兩版共用的選單：這塊白板、工具、外觀 */
-const menuCore = () => [{ h: '這塊白板' }, WEB && { i: 'share-2', t: '分享（只能看）', s: '給別人一個連結，看得到、改不到', f: () => shareDlg() }, { i: S.ro ? 'lock-open' : 'lock', t: S.ro ? '解鎖，可以改' : '只看不改', s: S.ro ? '' : '拿給別人看時，滑一滑不會搬到東西', f: () => S.peek ? Hist.leave() : roSet(!S.ro) }, { i: 'history', t: '回到之前的版本', s: '每天自動留一份', f: () => Hist.dlg() }, { i: 'archive-restore', t: '最近刪除', s: '刪掉的東西留 30 天', f: () => Bin.open() }, { i: 'download', t: '匯出、列印', s: '圖片、PDF、A4 列印、文字、備份', f: exportMenu }, { i: 'upload', t: '匯入備份檔', f: importJson }, { h: '工具' }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'timer', t: '計時器', f: timerDlg }, { h: '顯示' }, awakeItem(), { i: 'sun-moon', t: '外觀與文字大小', s: '深色、字放大、English', f: openLook }, { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }];
+const menuCore = () => [{ h: '這塊白板' }, WEB && { i: 'share-2', t: '分享（只能看）', s: '給別人一個連結，看得到、改不到', f: () => shareDlg() }, { i: S.ro ? 'lock-open' : 'lock', t: S.ro ? '解鎖，可以改' : '只看不改', s: S.ro ? '' : '拿給別人看時，滑一滑不會搬到東西', f: () => S.peek ? Hist.leave() : roSet(!S.ro) }, { i: 'history', t: '回到之前的版本', s: '每天自動留一份', f: () => Hist.dlg() }, { i: 'archive-restore', t: '最近刪除', s: '刪掉的東西留 30 天', f: () => Bin.open() }, { i: 'download', t: '匯出、列印', s: '圖片、PDF、A4 列印、文字、備份', f: exportMenu }, { i: 'upload', t: '匯入備份檔', f: importJson }, { h: '工具' }, WEB && Maps.all().length > 0 && { i: 'map-pin', t: '地點全部存進 Google 地圖', s: `${Maps.all().length} 張地點卡`, f: () => Maps.save() }, { i: 'presentation', t: '用領域做簡報', f: () => startPresent() }, { i: 'layout-template', t: '範本', f: openTemplates }, { i: 'timer', t: '計時器', f: timerDlg }, { h: '顯示' }, awakeItem(), { i: 'sun-moon', t: '外觀與文字大小', s: '深色、字放大、English', f: openLook }, { i: 'grid-3x3', t: '白板底紋與吸附', f: () => bgMenu($('#tr')) }];
 const exportMenu = () => menu([{ h: '整塊白板' }, { i: 'printer', t: '照 A4、A3 分頁列印', s: '自動切頁，也能存成 PDF', f: () => printDlg() }, { i: 'image', t: '存成一張 PNG 圖片', f: () => exportImg('png') }, { i: 'file-text', t: '存成一大張 PDF', f: () => exportImg('pdf') }, { i: 'list', t: '文字大綱、CSV', s: '貼到別的地方就能用', f: () => outlineDlg() }, { h: '備份檔（可以再匯入）' }, { i: 'files', t: '備份這塊白板', f: exportJson }, S.boards.size > 1 && { i: 'layers', t: '備份全部白板', s: `${S.boards.size} 塊一起存成一個檔`, f: exportAll }], $('#tr'));
 function bgMenu(at) { const b = S.boards.get(S.bid), set = (k, v) => () => { S[k] = v ?? !S[k]; savePrefs(); camDirty = true; wake(); }; menu([{ h: '底紋' }, ...[['dots', '圓點'], ['grid', '方格'], ['lines', '橫線'], ['none', '空白']].map(([k, t]) => ({ t, on: (b.bg || 'dots') === k, f: () => { delete b.tmp; saveBoard({ ...b, bg: k }); camDirty = true; wake(); } })), { t: '地圖分區（東1南1）', s: '每一區有名字，方便找位置', on: S.sheet, f: set('sheet') }, { h: '拖曳時' }, { t: '對齊輔助線', on: S.snap, f: set('snap') }, { t: '吸附到格點', on: S.gridSnap, f: set('gridSnap') }, { h: '滑鼠滾輪' }, { t: '縮放畫面', on: LS.get('wheel', 'zoom') === 'zoom', f: () => LS.set('wheel', 'zoom') }, { t: '上下移動', on: LS.get('wheel', 'zoom') === 'pan', f: () => LS.set('wheel', 'pan') }], at); }
 
@@ -1446,9 +1448,9 @@ function hello() {
 // ───────── 網址是什麼 ─────────
 const KIND = {
   ndb: ['Notion 資料庫', '#2b2b2b', 'N'], npg: ['Notion 頁面', '#2b2b2b', 'N'], notion: ['Notion', '#2b2b2b', 'N'], gdoc: ['Google 文件', '#2b6fd6', 'file-text'], gsheet: ['Google 試算表', '#188045', 'table'], gslide: ['Google 簡報', '#b86a00', 'presentation'], gform: ['Google 表單', '#6b3fb5', 'list-checks'], gdraw: ['Google 繪圖', '#c0392b', 'shapes'],
-  gfile: ['Google 雲端硬碟', '#3a6b5c', 'file'], gfolder: ['雲端資料夾', '#5d6b64', 'folder'], canva: ['Canva', '#7a2fd0', 'C'], yt: ['YouTube', '#c4302b', 'circle-play'], claude: ['Claude 作品', '#b3532f', 'sparkles'], file: ['檔案', '#5d6b64', 'file'], web: ['網頁', '#1463b5', 'globe'],
+  gfile: ['Google 雲端硬碟', '#3a6b5c', 'file'], gfolder: ['雲端資料夾', '#5d6b64', 'folder'], canva: ['Canva', '#7a2fd0', 'C'], yt: ['YouTube', '#c4302b', 'circle-play'], claude: ['Claude 作品', '#b3532f', 'sparkles'], file: ['檔案', '#5d6b64', 'file'], web: ['網頁', '#1463b5', 'globe'], gmap: ['Google 地圖', '#1b7f4b', 'map-pin'],
 };
-const SIZE = { ndb: [600, 400], npg: [340, 420], notion: [420, 340], gdoc: [300, 400], gsheet: [440, 320], gslide: [360, 270], gdraw: [340, 280], gform: [300, 200], gfile: [320, 300], gfolder: [300, 340], canva: [360, 270], yt: [340, 230], claude: [420, 400], file: [320, 300], web: [320, 230] };
+const SIZE = { ndb: [600, 400], npg: [340, 420], notion: [420, 340], gdoc: [300, 400], gsheet: [440, 320], gslide: [360, 270], gdraw: [340, 280], gform: [300, 200], gfile: [320, 300], gfolder: [300, 340], canva: [360, 270], yt: [340, 230], claude: [420, 400], file: [320, 300], web: [320, 230], gmap: [320, 330] };
 function classify(u) {
   let x; try { x = new URL(u); } catch { return { kind: 'web' }; } const h = x.hostname.replace(/^www\./, ''), p = x.pathname, id = (r, s = p) => s.match(r)?.[1];
   if (/(^|\.)notion\.(so|site|com)$/.test(h)) return { kind: 'notion', ref: id(/([0-9a-f]{32})(?!.*[0-9a-f]{32})/i, x.searchParams.get('p') || p.replace(/-(?=[0-9a-f]{4}-)|(?<=-[0-9a-f]{4})-/gi, '')) };
@@ -1456,10 +1458,11 @@ function classify(u) {
   if (h === 'drive.google.com') { const f = id(/folders\/([\w-]{10,})/); return f ? { kind: 'gfolder', ref: f } : { kind: 'gfile', ref: id(/\/d\/([\w-]{10,})/) || x.searchParams.get('id') }; }
   if (h === 'canva.com') return { kind: 'canva', ref: id(/design\/([\w-]+)/) || u }; if (h === 'canva.link') return { kind: 'canva', ref: 'short:' + p.slice(1).split('/')[0] };
   if (h === 'youtu.be' || h.endsWith('youtube.com')) return { kind: 'yt', ref: h === 'youtu.be' ? p.slice(1) : x.searchParams.get('v') || id(/(?:shorts|live|embed)\/([\w-]+)/) };
+  if (h === 'maps.app.goo.gl' || (h === 'goo.gl' && /^\/maps\//.test(p)) || (/^(maps\.)?google\.[a-z.]{2,6}$/.test(h) && (/^\/maps\/(place|search)\//.test(p) || (/^\/(maps\/?)?$/.test(p) && (h.startsWith('maps.') || p !== '/') && /[?&](q|cid)=/.test(x.search))))) return { kind: 'gmap' };
   if (h === 'claude.ai' && /artifact/.test(p)) return { kind: 'claude', ref: u }; return { kind: 'web' };
 }
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-const guessName = (u, k) => { try { const x = new URL(u), s = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || ''); if (k === 'notion') return s.replace(/-?[0-9a-f]{32}$/i, '').replace(/-/g, ' ') || 'Notion 頁面'; if (k === 'web') return s && s.length > 3 && !/^[\w-]{20,}$/.test(s) ? s.replace(/[-_]/g, ' ').replace(/\.\w{2,5}$/, '') : host(u); return KIND[k][0]; } catch { return u; } };
+const guessName = (u, k) => { try { const x = new URL(u), s = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || ''); if (k === 'gmap') return (decodeURIComponent(x.pathname.match(/\/maps\/place\/([^/@]+)/)?.[1] || '') || x.searchParams.get('query') || x.searchParams.get('q') || '').replace(/\+/g, ' ').trim().slice(0, 80) || KIND[k][0]; if (k === 'notion') return s.replace(/-?[0-9a-f]{32}$/i, '').replace(/-/g, ' ') || 'Notion 頁面'; if (k === 'web') return s && s.length > 3 && !/^[\w-]{20,}$/.test(s) ? s.replace(/[-_]/g, ' ').replace(/\.\w{2,5}$/, '') : host(u); return KIND[k][0]; } catch { return u; } };
 const cardOf = v => { const u = v.replace(/^http:/i, 'https:'), c = classify(u), [w, h] = SIZE[c.kind]; return { t: 'card', url: u, kind: c.kind, ref: c.ref, name: guessName(u, c.kind), w, h }; };
 /** 同一個檔案的網址常有好幾種寫法，換成一樣的代號才比得出來 */
 function urlKey(u) {
@@ -1469,6 +1472,7 @@ function urlKey(u) {
 }
 /** o.note：跟網址一起貼上的說明文字，放在卡片左邊。o.names：網址對應的卡片名稱。o.dup：重複也要放 */
 function addLinks(urls, p, o = {}) {
+  if (o.note && urls.length === 1 && !o.names?.[urls[0]] && classify(urls[0]).kind === 'gmap') { const [n, ...r] = o.note.split('\n'); if (n.trim().length <= 60) o = { ...o, names: { [urls[0]]: n.trim() }, note: r.join('\n').trim() }; } // Google 地圖分享出來的是「店名＋連結」
   if (!o.dup) {
     const have = new Map(); for (const i of S.items.values()) if (i.t === 'card' && i.url) have.set(urlKey(i.url), i.id); const old = urls.filter(u => have.has(urlKey(u)));
     if (old.length) {
@@ -1603,7 +1607,7 @@ const Preview = (() => {
   function keep(it, e) { if (!embeds.has(it.id) || (WEB && !e.contains(embeds.get(it.id)))) return false; const f = $('.foot', e); if (!f) return false; f.replaceWith(foot(it)); return true; }
   function render(it, e) {
     e.classList.add('card'); const m = el('div', { class: 'media' }), L = live.get(it.id) || {}, d = data(it.id); e.append(m, foot(it));
-    if (it.thumb) blobUrl(it.thumb).then(u => { if (u) m.prepend(el('img', { src: u, alt: (it.name || '') + ' 的預覽', draggable: 'false' })); else if (!m.children.length) m.append(el('div', { class: 'wait' }, '預覽圖在另一台裝置上。按「重新抓預覽」就會出現。')); });
+    if (it.kind === 'gmap') m.append(Maps.face(it)); else if (it.thumb) blobUrl(it.thumb).then(u => { if (u) m.prepend(el('img', { src: u, alt: (it.name || '') + ' 的預覽', draggable: 'false' })); else if (!m.children.length) m.append(el('div', { class: 'wait' }, '預覽圖在另一台裝置上。按「重新抓預覽」就會出現。')); });
     else if (WEB && embeds.has(it.id)) m.append(embeds.get(it.id)); else if (d?.iu) m.append(el('img', { src: d.iu, alt: (it.name || '') + ' 的預覽', draggable: 'false', referrerpolicy: 'no-referrer' })); else if (WEB && !it.st && !d?.text && !d?.rows && !d?.files && d?.md == null) m.append(webPlain(it, plain, webFace));
     else if (it.kind === 'ndb' && d?.schema) m.append(dbView(it, d)); else if (it.kind === 'npg' && d?.md != null) m.append(el('div', { class: 'scroll pg' }, pageView(d, 90))); else if (d?.rows && !d.schema) m.append(el('div', { class: 'scroll' }, sheet(d.rows, 40)));
     else if (d?.files) m.append(el('ul', { class: 'scroll fl' }, d.files.length ? d.files.slice(0, 60).map(f => el('li', {}, el('a', { href: safeUrl(f.u) || '#', target: '_blank', rel: 'noopener', draggable: 'false' }, icon(/folder/.test(f.m) ? 'folder' : /sheet/.test(f.m) ? 'table' : /present/.test(f.m) ? 'presentation' : /image/.test(f.m) ? 'image' : 'file-text'), el('span', {}, U(f.n))))) : el('li', { class: 'doc' }, '這個資料夾是空的'))); else if (d?.text) m.append(el('div', { class: 'scroll doc' }, mdView(d.text, 80)));
@@ -1651,7 +1655,7 @@ const Preview = (() => {
     return el('div', {}, el('div', { class: 'calh' }, el('button', { 'data-act': 'mon:-1', 'aria-label': Tr('上個月') }, icon('chevron-left')), Tr(`${Y} 年 ${M + 1} 月`), el('button', { 'data-act': 'mon:1', 'aria-label': Tr('下個月') }, icon('chevron-right'))), el('div', { class: 'cal' }, [...'日一二三四五六'].map(c => el('div', { class: 'hd' }, dayN(c))), cells));
   }
   function act_(id, k, i, node) {
-    const it = get(id); if (k === 'retry') return want(id); if (k === 'reup') return retryUpload(id); if (k === 'cover') return pickCover(id); if (k === 'aiweb') return aiWeb(id); if (k === 'live') return goLive(id); if (k === 'shot') return webShot(id); if (k === 'rset') return WEB.relay.open(); if (k === 'mon') { month.set(id, (month.get(id) || 0) + +i); return redraw(id); }
+    const it = get(id); if (k === 'retry') return want(id); if (k === 'reup') return retryUpload(id); if (k === 'cover') return pickCover(id); if (k === 'aiweb') return aiWeb(id); if (k === 'live') return goLive(id); if (k === 'shot') return webShot(id); if (k === 'rset') return WEB.relay.open(); if (k === 'gminfo' || k === 'gmset') return Maps.act(id, k); if (k === 'mon') { month.set(id, (month.get(id) || 0) + +i); return redraw(id); }
     if (k === 'view') { if ((it.dv || 0) === +i && !it.dm) return; act(() => upd(id, { dv: +i, dm: undefined })); const L = live.get(id); if (!L?.data) return redraw(id); live.set(id, { data: { ...L.data, rows: [] }, load: true, wipe: 1 }); redraw(id); IDB.get('cache', key(get(id))).then(c => { if (c && live.get(id).load) { live.set(id, { data: c.data, at: c.at, load: true }); redraw(id); } }); want(id); }
   }
   function viewMenu(id, at) { const it = get(id); menu([{ h: '這張卡怎麼顯示' }, { t: '跟 Notion 的檢視一樣', on: !it.dm, f: () => act(() => upd(id, { dm: undefined })) }, ...['table', 'board', 'gallery', 'list', 'calendar'].map(m => ({ i: VT[m][0], t: VT[m][1], on: it.dm === m, f: () => act(() => upd(id, { dm: m })) }))], at); }
@@ -1703,7 +1707,7 @@ async function renameCard(id) { const it = get(id), n = await ask({ title: '改�
 // ───────── 放大預覽 ─────────
 const V = { id: null, draw: null };
 async function openViewer(id) {
-  const it = get(id); if (!it) return; Recent.add(id); if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: U(it.name || Tr('預覽')), link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
+  const it = get(id); if (!it) return; Recent.add(id); if (it.kind === 'gmap') return Maps.view(id); if (WEB && it.t !== 'image' && !it.snap) { const n = webFrame(it); if (n) { n.style.height = '74vh'; const u = it.thumb && await blobUrl(it.thumb); return dialog({ title: U(it.name || Tr('預覽')), link: safeUrl(it.url), wide: true, body: [n, u && el('div', { class: 'pgs' }, el('p', { class: 'hint' }, '上面如果是空白或要求登入，可以看這張預覽圖：'), el('img', { src: u, alt: '預覽圖' }))] }); } } if (it.kind === 'web' || it.kind === 'yt') { return dialog({ title: it.name, link: safeUrl(it.url), body: [it.thumb && el('img', { src: await blobUrl(it.thumb), alt: '封面', style: 'max-width:100%;border-radius:10px' }), it.ds && el('p', {}, it.ds), el('p', { class: 'hint' }, '一般網站不允許直接嵌進白板，請用「開啟原檔」看完整內容。'), el('div', { class: 'row' }, !WEB && btn('查標題與簡介', 'sparkles', () => aiWeb(id)), btn('換封面圖', 'image', () => pickCover(id)))] }); }
   const body = el('div', {}); V.id = id; const D = dialog({ title: U(it.name || Tr('預覽')), link: safeUrl(it.url), wide: true, body, onclose() { V.id = V.draw = null; } }); D.bd.addEventListener('click', e => { const r = e.target.closest('[data-row]'), a = e.target.closest('[data-act]'); if (a) { e.preventDefault(); const [k, i] = a.dataset.act.split(':'); if (k === 'view' || k === 'mon') Preview.act(id, k, i); } else if (r && !e.target.closest('a')) Preview.openRow(id, r.dataset.row); });
   if (it.t === 'image') { body.append(el('div', { class: 'pgs' }, el('img', { src: await blobUrl(it.img), alt: it.name || '圖片' }))); return; } if (WEB && NOTION.has(it.kind) && WEB.relay.on() && !Preview.live.get(id)?.load && Date.now() - (Preview.live.get(id)?.at || 0) > 6e4) Preview.want(id); const L = () => Preview.data(id), at = () => it.snap && !Preview.live.get(id)?.data && el('p', { class: 'hint' }, `這是 ${fmtDate(it.snap.at)} 的內容。要看最新的，請按「開啟原檔」。`);
   if (it.kind === 'claude' && !WEB) { const em = await cap('embed'); if (!em) return body.append('這裡沒辦法直接打開，請按「開啟原檔」。'); const n = el('div', { style: 'height:72vh', title: it.name }, el('a', { href: it.url }, '開啟作品')); body.append(n); return em.render(n, { server: 'Artifacts', tool: 'render_artifact', input: { slug: it.url } }).catch(() => { }); }
@@ -1840,7 +1844,7 @@ async function importPack(d) {
   // 整塊領域被搬走過也沒關係：只要裡面的相對位置沒變，就在新位置套用
   const near = (a, b) => Math.abs(a - b) < 1.5, off = g => { const [id, { from: f }] = g[0], o = get(id); return o ? [o.x - f[0], o.y - f[1]] : [0, 0]; }, same = g => { const [dx, dy] = off(g); return g.every(([id, { from: f }]) => { const i = get(id); return i && near(i.x, f[0] + dx) && near(i.y, f[1] + dy) && near(i.w, f[2]) && near(i.h, f[3]); }); }, G = (Array.isArray(d.geo) ? d.geo : []).map(Object.entries).filter(g => g.length && same(g));
   if (G.length) act(() => { for (const g of G) { const [dx, dy] = off(g); for (const [id, { to: [x, y, w, h] }] of g) upd(id, { x: x + dx, y: y + dy, w, h }); } }); for (const i of here()) Preview.redraw(i.id);
-  LS.set('packed', 1); t.remove(); if (WEB) webMiss(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt'].includes(i.kind)).length;
+  LS.set('packed', 1); t.remove(); if (WEB) webMiss(); const no = [...S.items.values()].filter(i => i.t === 'card' && !i.thumb && !i.snap && !['web', 'yt', 'gmap'].includes(i.kind)).length;
   toast((n || m ? `已補上 ${[n && n + ' 張預覽圖', m && m + ' 張卡片的內容'].filter(Boolean).join('、')}。` : '預覽都已經是最新的。') + (no ? `還有 ${no} 張沒有預覽。` : '每張卡片都有預覽了。') + (G.length ? '放 Notion 內容的卡片有加大。' : ''), G.length ? ['還原大小', undo] : null, 12000);
 }
 function importJson() { if (S.ro) return roSay(); const i = $('#pickjson'); if (WEB && isTouch) i.removeAttribute('accept'); /* 手機的檔案管理員常把 .json 認成別的類型，限制了反而選不到 */ i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app === 'lingyu-whiteboard' && (d.covers || d.snaps)) return await importPack(d); if (d.app === 'lingyu-whiteboard' && Array.isArray(d.boards)) return await importAll(d); if (d.app !== 'lingyu-whiteboard' || !Array.isArray(d.items)) throw 0; const m = {}; for (const [k, u] of Object.entries(d.blobs || {})) if (/^data:image\/[\w+.-]+;base64,/.test(u)) m[k] = await saveBlob(new Blob([b64bytes(u.split(',')[1])], { type: u.slice(5, u.indexOf(';')) })); const good = cleanItems(d.items); const b = newBoard(String(d.board?.name || '匯入的白板').slice(0, 80)); b.bg = d.board?.bg || 'dots'; await openBoard(b.id); act(() => { for (const o of good) put({ ...o, ...(o.img && { img: m[o.img] || o.img }), ...(o.thumb && { thumb: m[o.thumb] || o.thumb }), ...(o.io && { io: m[o.io] || o.io }) }); }); undoS.length = 0; hello(); fitAll(0); toast(`已匯入 ${good.length} 個物件，放在新的白板裡。`); } catch { toast('這不是領域白板的備份檔，請選之前匯出的 .json 檔。'); } }; i.click(); }
@@ -2340,9 +2344,9 @@ const titling = new Set();
 /** 同意之後，這塊白板上名稱還只是網址的卡片也一起補 */
 const titleAll = () => webTitles([...S.items.values()].filter(i => i.t === 'card' && i.kind !== 'canva' && !i.nm && !i.cq).map(i => i.id));
 async function webTitles(ids) {
-  if (S.ro || !WEB) return; const L = ids.map(get).filter(i => i?.t === 'card' && ['web', 'yt'].includes(i.kind) && !i.nm && !i.tq && !titling.has(i.id) && safeUrl(i.url) && !(i.kind === 'web' && WEB.relay.on())); if (!L.length) return; const ok = LS.get('titleOk');
+  if (S.ro || !WEB) return; const L = ids.map(get).filter(i => i?.t === 'card' && ['web', 'yt', 'gmap'].includes(i.kind) && !i.nm && !i.tq && !titling.has(i.id) && safeUrl(i.url) && !(i.kind !== 'yt' && WEB.relay.on())); if (!L.length) return; const ok = LS.get('titleOk');
   if (ok == null) { if (webTitles.ask) return; webTitles.ask = 1; setTimeout(() => toast('要自動抓網頁的真正標題嗎？會把這些網址傳給免費的 Microlink 服務。', [['好，以後都自動', () => { LS.set('titleOk', 1); titleAll(); }], ['不要', () => LS.set('titleOk', 0)]], 20000), 600); return; } if (!ok) return;
-  for (const i of L.slice(0, 20)) { titling.add(i.id); try { const m = await WEB.meta(i.url), o = get(i.id); if (o && !o.nm && m) { quiet(i.id, { tq: 1, ...(m.title ? { name: m.title.slice(0, 80) } : 0), ...(m.text && !o.ds ? { ds: m.text.slice(0, 240) } : 0) }); Preview.redraw(i.id); } } catch (e) { console.warn('title', e); if (e?.code === 'limit') { toast('今天免費抓標題的次數用完了，明天會再試。也可以自己改名稱。', null, 6000); break; } } finally { titling.delete(i.id); } }
+  for (const i of L.slice(0, 20)) { titling.add(i.id); try { const m = await WEB.meta(i.url), o = get(i.id); if (o && !o.nm && m) { quiet(i.id, { tq: 1, ...(o.kind === 'gmap' ? Maps.title(o, m.title) : { ...(m.title ? { name: m.title.slice(0, 80) } : 0), ...(m.text && !o.ds ? { ds: m.text.slice(0, 240) } : 0) }) }); Preview.redraw(i.id); } } catch (e) { console.warn('title', e); if (e?.code === 'limit') { toast('今天免費抓標題的次數用完了，明天會再試。也可以自己改名稱。', null, 6000); break; } } finally { titling.delete(i.id); } }
 }
 
 // ───────── 螢幕保持亮著 ─────────
@@ -2666,6 +2670,9 @@ function enFit() { return [
   ['打開之後馬上存一份，之後每週一次，固定留最近 {} 份。要有打開白板的那一週才會備份。', 'Saves one right away, then once a week, keeping the latest $1. A week is skipped if you never open the board.'],
   ['KM 領域白板 {}', 'KM Whiteboard $1'],
   ['已經是最新版 {}', 'You have the latest version, $1'],
+  ['正在請 Google 地圖整理 {} 個地點…', 'Asking Google Maps to sort out $1 places…'],
+  ['打開 {} 個地點', 'Open $1 places'],
+  ['{} 張地點卡', '$1 place cards'],
   ['金鑰存好了（工作區：{}）。', 'Key saved (workspace: $1).'],
   ['正在讀 {} 張卡片…', 'Reading $1 cards…'],
   ['{} 張 Notion 卡片都讀得到，之後會自動更新。', 'All $1 Notion cards can be read and will update by themselves.'],
@@ -3552,6 +3559,53 @@ function enAll() { return {
   '複製 ': 'Copy the address under ',
   ' 底下、結尾是 /exec 的網址，貼到這裡：': ' that ends in /exec and paste it here:',
   '轉接站網址': 'Relay address',
+  'Google 地圖': 'Google Maps',
+  '評分、營業時間、電話': 'Rating, hours, phone',
+  '正在問 Google 地圖…': 'Asking Google Maps…',
+  '資料來自 Google Maps': 'Source: Google Maps',
+  '評論': 'Reviews',
+  '路線': 'Directions',
+  'Google 地圖回覆：': 'Google Maps replied: ',
+  'Google 地圖找不到這個地點。把卡片名稱改成店名加縣市，再查一次。': 'Google Maps can\'t find this place. Rename the card to the place name plus city and try again.',
+  '存進 Google 地圖': 'Save to Google Maps',
+  '地點全部存進 Google 地圖': 'Save all places to Google Maps',
+  '按下面的按鈕打開 Google 地圖，地點都在裡面，在那邊存起來就好。': 'Open Google Maps with the button below. All the places are in it; save them there.',
+  'Google 地圖一個都認不出來。': 'Google Maps didn\'t recognize any of them.',
+  'Google 一次最多收 20 個，所以分成幾份。': 'Google takes up to 20 at a time, so they are split into parts.',
+  '這幾張存不進去。路線、清單、搜尋結果的連結不是單一地點：': 'These can\'t be saved. Links to routes, lists or search results aren\'t a single place:',
+  '地圖金鑰要放在你自己的轉接站裡，不會寫在網頁上。先把轉接站建好，只要做它的第 1 步。': 'The Maps key lives in your own relay, never in this page. Create the relay first; only its step 1 is needed.',
+  '建立轉接站': 'Create the relay',
+  '轉接站': 'Relay',
+  '你的轉接站是舊版，還不會查地圖。換成新程式就好，網址不會變。': 'Your relay is an old version that can\'t look up maps. Replace its code; the address stays the same.',
+  '打開之前做的那個專案，把編輯區的字': 'Open the project you made before and ',
+  'Manage deployments（管理部署作業）': 'Manage deployments',
+  '右上角鉛筆 ': 'Pencil at the top right: ',
+  'Edit（編輯）': 'Edit',
+  'Version（版本）': 'Version',
+  'New version（新版本）': 'New version',
+  ' → 右下角 ': ' → bottom right: ',
+  '換好了，檢查': 'Done, check it',
+  '還是舊版。請確認「版本」有選 New version（新版本）。': 'Still the old version. Make sure Version is set to New version.',
+  '轉接站是新版，可以查地圖。': 'The relay is up to date and can look up maps.',
+  '給它 Google 地圖金鑰': 'Give it a Google Maps key',
+  '用 Google 的免費示範金鑰，不用信用卡，一天可以查 100 次。': 'Use Google\'s free demo key. No credit card, 100 lookups a day.',
+  '取得免費金鑰': 'Get a free key',
+  '貼上金鑰（Maps Demo Key）': 'Paste the key (Maps Demo Key)',
+  '金鑰已經存好，可以用了。': 'The key is saved and ready.',
+  '正在請 Google 地圖確認…': 'Checking with Google Maps…',
+  '金鑰可以用。回到卡片按「評分、營業時間、電話」就查得到。': 'The key works. Go back to a card and press "Rating, hours, phone".',
+  '按了才會把店名送給 Google，查到的內容不會存進白板。': 'The place name is sent to Google only when you press the button. Results aren\'t saved on the board.',
+  '移除地圖金鑰': 'Remove the Maps key',
+  '地圖金鑰已經從轉接站刪掉。': 'The Maps key was deleted from the relay.',
+  '地點卡按「評分、營業時間、電話」就會查；☰ 選單可以把地點全部存進 Google 地圖。': 'Press "Rating, hours, phone" on a place card to look it up; the ☰ menu saves all places to Google Maps.',
+  '貼上 Google 地圖的連結就是地點卡。開啟之後，卡片可以查評分、營業時間、電話，還能把地點全部存進 Google 地圖。': 'Paste a Google Maps link to get a place card. Once this is on, cards can look up rating, hours and phone, and you can save all places to Google Maps.',
+  'Google 地圖的金鑰也只存在轉接站。按了「評分、營業時間、電話」才會把店名送給 Google，查到的內容不會存進白板。': 'The Google Maps key also stays only in the relay. The place name goes to Google only when you press "Rating, hours, phone", and results aren\'t saved on the board.',
+  '轉接站是舊版，還不會查地圖。到設定 → Google 地圖，照步驟換成新程式。': 'The relay is an old version that can\'t look up maps. Go to Settings → Google Maps and follow the steps.',
+  '轉接站裡還沒有 Google 地圖金鑰。': 'The relay has no Google Maps key yet.',
+  '金鑰不對，請重新複製貼上一次。': 'That key is wrong. Copy and paste it again.',
+  '今天查 Google 地圖的免費次數用完了，明天會恢復。': 'Today\'s free Google Maps lookups are used up. They reset tomorrow.',
+  'Google 地圖暫時沒有回應，請晚點再試。': 'Google Maps isn\'t responding right now. Try again later.',
+  '這把金鑰不能用在 Google 地圖 MCP。請用 Maps Demo Key，或在 Google Cloud 啟用「Maps Grounding Lite API」。': 'This key can\'t be used with the Google Maps MCP. Use a Maps Demo Key, or enable the Maps Grounding Lite API in Google Cloud.',
   '連接': 'Connect',
   '給它 Notion 金鑰': 'Give it a Notion key',
   '金鑰就像鑰匙，讓轉接站能看你的 Notion。它會直接送進你自己的轉接站，白板不會留。': 'The key lets the relay read your Notion. It goes straight to your own relay; the board doesn\'t keep it.',
@@ -3864,6 +3918,78 @@ function enAll() { return {
   '用 LINE 聯絡 ': 'LINE ',
   '打開 ': 'Open ',
 }; }
+// ───────── Google 地圖 ─────────
+//   貼上地圖連結 → 地點卡。封面和店名由轉接站抓（webCover）；評分、營業時間、電話按了才問
+//   白板 ──店名──▶ 使用者自己的轉接站（relay.txt） ──地圖金鑰──▶ Google 官方的地圖 MCP
+//   查到的內容只留在這次打開的畫面，不存進白板、備份或分享
+const Maps = (() => {
+  const KEY_PAGE = 'https://mapsplatform.google.com/maps-demo-key/', said = new Map(), FIX = new Set(['relay_gkey', 'relay_gbad', 'relay_goff', 'relay_old']);
+  const ready = () => !!WEB && WEB.relay.on() && !!(S.settings?.gm ?? LS.get('gm')), blank = n => !n || n === KIND.gmap[0] || /^Google (Maps|地圖|マップ)$/i.test(n);
+  function setOn(v) { if (!!v === !!(S.settings?.gm ?? LS.get('gm'))) return; S.settings = { ...S.settings, gm: v ? 1 : 0 }; LS.set('gm', v ? 1 : 0); Sync.db?.doc('meta/settings').set(S.settings).catch(() => { }); for (const i of S.items.values()) if (i.kind === 'gmap') Preview.redraw(i.id); }
+  const whyMap = e => e?.code === 'relay_gerr' ? Tr('Google 地圖回覆：') + e.message : why(e, 'Google 地圖'), say = (id, a) => { a ? said.set(id, a) : said.delete(id); Preview.redraw(id); };
+
+  /** 網頁標題常是「店名 · 地址」：分成名稱和地址。連結或分享文字裡已經有店名就不改名 */
+  function title(it, t) { const [n, ...r] = String(t || '').replace(/\s*[-–]\s*Google (Maps|地圖)\s*$/i, '').split(/\s+[·・]\s+/); return blank(n?.trim()) ? {} : { ...(!it.nm && blank(it.name) && { name: n.trim().slice(0, 80) }), ...(r.length && { ds: r.join(' ').slice(0, 240) }) }; }
+  function question(it) {
+    const m = (it.url || '').match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || (it.url || '').match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+    return { textQuery: `${it.name} ${it.ds || ''}`.replace(/\s+/g, ' ').trim().slice(0, 200) + (isEN() ? ' address rating opening hours phone number' : ' 地址 評分 營業時間 電話'), languageCode: isEN() ? 'en' : 'zh-TW', regionCode: 'TW', pageSize: 1, ...(m && { locationBias: { circle: { center: { latitude: +m[1], longitude: +m[2] } } } }) };
+  }
+  function found(r) { const p = r?.places?.[0], l = p?.googleMapsLinks || {}, tx = String(r?.summary || '').replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\*\*/g, '').replace(/^\s*[*-] /gm, '・').trim(); return p && tx ? { tx, dir: safeUrl(l.directionsUrl), rev: safeUrl(l.reviewsUrl) } : null; }
+  async function info(id) {
+    if (said.get(id)?.load || !get(id)) return; if (!WEB.user) return webSignIn(); if (!ready()) return open();
+    if (blank(get(id).name)) await renameCard(id); const it = get(id); if (!it || blank(it.name)) return;
+    say(id, { load: 1 }); try { say(id, found(await WEB.relay.maps('search_places', question(it))) || { err: 'Google 地圖找不到這個地點。把卡片名稱改成店名加縣市，再查一次。' }); } catch (e) { say(id, { err: whyMap(e), fix: FIX.has(e?.code) }); }
+  }
+
+  // ── 畫卡片 ──
+  const go = (t, ic, act) => el('button', { class: 'btn sm', 'data-act': act }, icon(ic), t), lk = (t, ic, u) => u && el('a', { class: 'btn sm', href: u, target: '_blank', rel: 'noopener', draggable: 'false' }, icon(ic), t);
+  function told(it) {
+    const a = said.get(it.id); if (S.share) return it.ds ? el('p', {}, U(it.ds)) : null; if (a?.load) return el('p', {}, '正在問 Google 地圖…');
+    if (a?.err) return [el('p', {}, a.err), el('div', { class: 'row' }, a.fix ? go('打開設定', 'lock', 'gmset') : go('再試一次', 'refresh-cw', 'gminfo'))];
+    if (a) return [el('p', { class: 'tx' }, U(a.tx)), el('div', { class: 'row' }, lk('路線', 'arrow-right', a.dir), lk('評論', 'star', a.rev)), el('small', {}, '資料來自 Google Maps')];
+    return [it.ds && el('p', {}, U(it.ds)), el('div', { class: 'row' }, go('評分、營業時間、電話', 'map-pin', 'gminfo'))];
+  }
+  function face(it) {
+    const a = said.get(it.id), pic = el('div', { class: 'pic' }, icon('map-pin')); if (it.thumb) blobUrl(it.thumb).then(u => u && pic.replaceChildren(el('img', { src: u, alt: (it.name || '') + ' 的預覽', draggable: 'false' })));
+    return el('div', { class: 'gm' + (a?.tx ? ' on' : '') }, pic, el('div', { class: 'scroll inf' }, told(it)));
+  }
+  function view(id) {
+    const it = get(id), body = el('div', { class: 'gmv' }); V.id = id; V.draw = () => { const i = get(id); if (i) body.replaceChildren(face(i)); }; V.draw();
+    body.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(id, b.dataset.act); }); dialog({ title: U(it.name || Tr('預覽')), link: safeUrl(it.url), body, onclose() { V.id = V.draw = null; } });
+  }
+  const act = (id, k) => k === 'gmset' ? open() : info(id);
+
+  /** 1.5 以前貼的地圖連結是一般網頁卡，換成地點卡 */
+  function adopt() { if (S.ro || S.share || S.peek || (WEB.user && !Sync.live)) return; for (const i of [...S.items.values()]) if (i.t === 'card' && i.kind === 'web' && /goo/.test(i.url || '') && classify(i.url).kind === 'gmap') { quiet(i.id, { kind: 'gmap', ...(!i.nm && title({}, i.name)) }); Preview.redraw(i.id); } }
+
+  // ── 全部存進 Google 地圖：Google 會給一個裝著全部地點的連結 ──
+  const all = L => [...new Map((L || [...S.items.values()]).filter(i => i.kind === 'gmap' && safeUrl(i.url)).map(i => [urlKey(i.url), i])).values()];
+  async function save(items) {
+    const L = all(items); if (!L.length) return; if (!WEB.user) return webSignIn(); if (!ready()) return open();
+    const wait = toast(`正在請 Google 地圖整理 ${L.length} 個地點…`, null, 9e4), links = [], bad = [];
+    try { for (let i = 0; i < L.length; i += 20) { const C = L.slice(i, i + 20), r = await WEB.relay.maps('resolve_maps_urls', { urls: C.map(x => x.url) }), ok = C.filter((x, k) => r.entities?.[k]?.place); bad.push(...C.filter(x => !ok.includes(x))); if (ok.length && safeUrl(r.saveToMapsUrl)) links.push([r.saveToMapsUrl, ok.length]); } }
+    catch (e) { return toast(whyMap(e), ['打開設定', open], 12000); } finally { wait.remove(); }
+    dialog({ title: '存進 Google 地圖', body: [links.length ? el('p', {}, '按下面的按鈕打開 Google 地圖，地點都在裡面，在那邊存起來就好。') : el('p', {}, 'Google 地圖一個都認不出來。'), el('div', { class: 'row' }, links.map(([u, n]) => el('a', { class: 'btn pri', href: u, target: '_blank', rel: 'noopener' }, icon('map-pin'), `打開 ${n} 個地點`))), links.length > 1 && el('p', { class: 'hint' }, 'Google 一次最多收 20 個，所以分成幾份。'), bad.length > 0 && el('p', { class: 'hint', style: 'margin-top:14px' }, '這幾張存不進去。路線、清單、搜尋結果的連結不是單一地點：'), bad.length > 0 && el('ul', {}, bad.map(i => el('li', {}, U(i.name))))] });
+  }
+
+  // ── 設定步驟 ──
+  async function open() {
+    if (!WEB.user) return webSignIn(); const B = t => el('b', {}, t), out = el('div', { id: 'gw' }), m1 = el('p', { class: 'hint', role: 'status' }), m2 = el('p', { class: 'hint', role: 'status' }), st = {};
+    const step = (n, t, ...b) => el('details', { class: 'stg' }, el('summary', {}, el('i', { class: 'num' }, n), B(t), el('span', {})), el('div', { class: 'in' }, b)), note = (m, t, ok) => { m.className = 'hint ' + (ok ? 'yes' : 'no'); m.textContent = Tr(t); }, busy = async (b, f) => { b.disabled = true; try { await f(); } finally { b.disabled = false; } }, link = (t, u, c = '') => el('a', { class: 'btn ' + c, href: u, target: '_blank', rel: 'noopener' }, icon('external-link'), t);
+    const code = fetch('relay.txt?v=' + WEB.version).then(r => { if (!r.ok) throw 0; return r.text(); }); code.catch(() => { });
+    const kf = el('input', { class: 'fi', id: 'gwk', type: 'password', placeholder: 'AIza…', autocomplete: 'off' }), first = el('div', {}, el('p', {}, '地圖金鑰要放在你自己的轉接站裡，不會寫在網頁上。先把轉接站建好，只要做它的第 1 步。'), el('div', { class: 'row' }, btn('建立轉接站', 'plus', () => { D.close(); WEB.relay.open(); }, 'pri')));
+    const renew = el('div', {}, el('p', {}, '你的轉接站是舊版，還不會查地圖。換成新程式就好，網址不會變。'), el('div', { class: 'row' }, btn('複製程式', 'copy', async () => { try { await navigator.clipboard.writeText(await code); toast('程式複製好了，去 Apps Script 貼上。'); } catch { toast('沒有複製成功，請按「看程式」自己全選複製。'); } }, 'pri'), link('打開 Apps Script', 'https://script.google.com/home'), link('看程式', 'relay.txt')),
+      el('ol', { class: 'stp' }, el('li', {}, '打開之前做的那個專案，把編輯區的字', B('全部刪掉'), '，貼上剛才複製的程式。'), el('li', {}, '按編輯區上面的磁碟片圖示 ', B('Save project to Drive（儲存專案）'), '。'), el('li', {}, '右上角藍色 ', B('Deploy（部署）'), ' → ', B('Manage deployments（管理部署作業）'), '。'), el('li', {}, '右上角鉛筆 ', B('Edit（編輯）'), ' → ', B('Version（版本）'), ' 選 ', B('New version（新版本）'), ' → 右下角 ', B('Deploy（部署）'), '。')), el('div', { class: 'row' }, btn('換好了，檢查', 'refresh-cw', e => busy(e.currentTarget, check), 'pri')));
+    const S1 = step(1, '轉接站', first, renew, m1), S2 = step(2, '給它 Google 地圖金鑰', el('p', {}, '用 Google 的免費示範金鑰，不用信用卡，一天可以查 100 次。'), el('div', { class: 'row' }, link('取得免費金鑰', KEY_PAGE, 'pri')), el('label', { class: 'lb', for: 'gwk', style: 'margin-top:12px' }, '貼上金鑰（Maps Demo Key）'), kf, el('div', { class: 'row', style: 'margin-top:10px' }, btn('存進轉接站', 'lock', e => busy(e.currentTarget, putKey), 'pri')), m2);
+    const show = () => { first.hidden = WEB.relay.on(); renew.hidden = !st.old; [[S1, st.relay], [S2, st.key]].forEach(([e, v]) => { e.classList.toggle('done', !!v); $('summary>span', e).textContent = Tr(v ? '完成' : ''); }); S1.open = !st.relay; S2.open = !!st.relay; };
+    async function check() { if (!WEB.relay.on()) return; note(m1, '連接中…', 1); try { const h = await WEB.relay.post({ op: 'hello' }); st.old = !(h.relay >= 2); st.relay = !st.old; st.key = !!h.maps; setOn(st.key); note(m1, st.old ? '還是舊版。請確認「版本」有選 New version（新版本）。' : '轉接站是新版，可以查地圖。', !st.old); if (st.key) note(m2, '金鑰已經存好，可以用了。', 1); } catch (e) { note(m1, whyMap(e)); } show(); }
+    async function putKey() { const k = kf.value.trim(); if (!st.relay) return note(m2, '請先完成第 1 步。'); if (!/^[\w-]{20,200}$/.test(k)) return note(m2, WEBWHY.relay_gbad); note(m2, '正在請 Google 地圖確認…', 1); try { await WEB.relay.post({ op: 'mapskey', key: k }); kf.value = ''; st.key = true; setOn(1); note(m2, '金鑰可以用。回到卡片按「評分、營業時間、電話」就查得到。', 1); show(); S2.open = true; } catch (e) { note(m2, whyMap(e)); } }
+    out.append(el('div', { class: 'flow' }, el('span', {}, icon('map'), '白板'), icon('chevron-right'), el('span', {}, icon('lock'), '你的轉接站'), icon('chevron-right'), el('span', {}, icon('map-pin'), 'Google 地圖')), el('p', { class: 'hint' }, '按了才會把店名送給 Google，查到的內容不會存進白板。'), S1, S2);
+    const D = dialog({ title: 'Google 地圖', wide: true, body: out, foot: ready() && [btn('移除地圖金鑰', 'x', async () => { try { await WEB.relay.post({ op: 'mapskey', key: '' }); setOn(0); D.close(); toast('地圖金鑰已經從轉接站刪掉。'); } catch (e) { note(m2, whyMap(e)); } }, 'dan')] });
+    show(); await check(); if (st.old) m1.textContent = '';
+  }
+  return { ready, title, blank, info, face, view, act, adopt, all, save, open };
+})();
 // ───────── 線上版專用：登入、同步、設定、更新、嵌入預覽 ─────────
 WEB.putBlob = (k, b) => IDB.set('blobs', k, b);
 const REPO = 'https://github.com/kamaJe122/kamaje122.github.io/tree/main/whiteboard';
@@ -3915,8 +4041,8 @@ async function adoptFrom(src) {
 /** 一般網頁、公開的 Canva：請轉接站抓網頁自己準備的封面圖和標題。每張卡片只自動抓一次 */
 const covering = new Set();
 async function webCover(id) {
-  const it = get(id); if (!it || it.thumb || it.cov || it.cq || it.shot || covering.has(id) || !['web', 'canva'].includes(it.kind) || !WEB.relay.on() || !/^https:\/\//.test(it.url || '')) return; if (it.kind === 'canva' && !WEB.frameUrl(it)) return; covering.add(id);
-  try { const c = (await WEB.relay.cover(it.url)).cover; if (!get(id)) return; const img = c?.img && /^data:image\/[\w+.-]+;base64,/.test(c.img) ? await saveBlob((await shrink(new Blob([b64bytes(c.img.split(',')[1])], { type: c.img.slice(5, c.img.indexOf(';')) }), 900)).blob) : null, now = get(id); if (!now) return; quiet(id, { cq: 1, ...(img && !now.thumb && { thumb: img }), ...(c?.title && !now.nm && now.kind === 'web' && { name: c.title.slice(0, 80) }), ...(c?.text && !img && !now.ds && now.kind === 'web' && { ds: c.text.slice(0, 240) }) }); Preview.redraw(id); }
+  const it = get(id); if (!it || it.thumb || it.cov || it.cq || it.shot || covering.has(id) || !['web', 'canva', 'gmap'].includes(it.kind) || !WEB.relay.on() || !/^https:\/\//.test(it.url || '')) return; if (it.kind === 'canva' && !WEB.frameUrl(it)) return; covering.add(id);
+  try { const c = (await WEB.relay.cover(it.url)).cover; if (!get(id)) return; const img = c?.img && /^data:image\/[\w+.-]+;base64,/.test(c.img) ? await saveBlob((await shrink(new Blob([b64bytes(c.img.split(',')[1])], { type: c.img.slice(5, c.img.indexOf(';')) }), 900)).blob) : null, now = get(id); if (!now) return; const place = now.kind === 'gmap' ? Maps.title(now, c?.title) : {}; quiet(id, { cq: 1, ...(img && !now.thumb && { thumb: img }), ...place, ...(c?.title && !now.nm && now.kind === 'web' && { name: c.title.slice(0, 80) }), ...(c?.text && !img && !now.ds && now.kind === 'web' && { ds: c.text.slice(0, 240) }) }); Preview.redraw(id); }
   catch (e) { WEB.relay.failed(e); } finally { covering.delete(id); }
 }
 /** 有好幾張卡片沒有預覽時，把「匯入預覽包」直接放在畫面上 */
@@ -3928,8 +4054,8 @@ function webMiss() {
   let i = 0; const go = () => { flyTo([L[i].id]); select([L[i].id]); }, draw = () => n.replaceChildren(el('button', { class: 'nm', title: nameOf(L[i]), onclick: go }, `「${nameOf(L[i])}」還沒有圖`), btn('放封面圖', 'image', () => { const id = L[i].id; go(); pickCover(id); }, 'pri sm'), L.length > 1 ? tb(`下一張（共 ${L.length} 張）`, 'chevron-right', () => { i = (i + 1) % L.length; draw(); go(); }) : '', x); draw();
 }
 function webReady() {
-  setInterval(() => document.hidden || webMiss(), 3000);
-  WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40)), 600);
+  setInterval(() => { if (document.hidden) return; webMiss(); Maps.adopt(); }, 3000);
+  WEB.ready.then(() => { setSync(); hello(); }); const u = [...new Set((WEB.shared.match(URLRE) || []))]; if (u.length) setTimeout(() => addLinks(u, toWorld(innerWidth / 2, innerHeight / 2 - 40), u.length === 1 && classify(u[0]).kind === 'gmap' ? { note: WEB.shared.replaceAll(u[0], '\n').split('\n').map(s => s.trim()).filter(Boolean)[0] } : {}), 600);
   setTimeout(() => webUpdate(false), 4000); setInterval(() => webUpdate(false), 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) webUpdate(false); });
 }
 function webHello(h, b) {
@@ -3967,7 +4093,8 @@ function webSettings(open) {
     sec('acct', 'users', '帳號', u ? st : '還沒登入', u ? [el('p', {}, '目前登入：', el('b', {}, u.email || u.displayName || 'Google 帳號')), el('p', { class: 'hint' }, '用同一個 Google 帳號在別的裝置登入，就會看到同一份白板。'), row(btn(WEB.hasDrive() ? '雲端硬碟已連線' : '連接雲端硬碟', 'folder', async e => { if (await webDrive()) toast('雲端硬碟已連線'); }), btn('登出', 'lock-open', async () => { if (Sync.dirty.size && !await confirmDlg('還有內容沒同步', `有 ${Sync.dirty.size} 個變更還沒存到雲端。登出後要再登入同一個帳號才會補傳。`, '還是登出')) return; if (!Sync.dirty.size && !(await IDB.range('blobs', 'up:')).length) await IDB.clear().catch(() => { }); WEB.signOut(); } /* 都存到雲端了，就不在這台裝置留資料 */))] : [el('p', {}, '登入後，白板會存在你的帳號裡，換手機、換電腦都在。'), row(btn('用 Google 登入', 'users', webSignIn, 'pri'))]),
     sec('gen', 'sun-moon', '一般', '深色、文字大小、對齊', lookBody(), el('div', { class: 'lb', style: 'margin-top:18px' }, '操作'), tog('拖曳時顯示對齊輔助線', S.snap, v => { S.snap = v; savePrefs(); }), tog('拖曳時吸附到格點', S.gridSnap, v => { S.gridSnap = v; savePrefs(); }), tog('顯示地圖分區（東1南1）', S.sheet, v => { S.sheet = v; savePrefs(); camDirty = true; wake(); }), tog('滑鼠滾輪用來縮放（關掉就是上下移動）', LS.get('wheel', 'zoom') === 'zoom', v => LS.set('wheel', v ? 'zoom' : 'pan'))),
     sec('notion', 'database', 'Notion 自動更新', WEB.relay.on() ? '已開啟' : '還沒開', el('p', {}, WEB.relay.on() ? 'Notion 卡片打開時、切回來時、還有每 5 分鐘會自動更新；新貼上的網頁也會自己抓封面。' : '開啟之後，Notion 卡片會自己顯示最新的欄位和內容，新貼上的網頁也會自己抓封面。免費，設定一次就好。'), row(btn(WEB.relay.on() ? '檢查與設定' : '開始設定', 'refresh-cw', () => { D.close(); u ? WEB.relay.open() : webSignIn(); }, WEB.relay.on() ? '' : 'pri'))),
-    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '只有你按過「建立連結」的白板或領域，有連結的人才看得到，隨時可以停止分享。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, 'Notion 自動更新用的是你自己 Google 帳號裡的轉接站，金鑰只存在那裡，不會放進白板或備份檔。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null)), tog('允許把網址傳給 Microlink 查網頁標題', LS.get('titleOk'), v => { LS.set('titleOk', v ? 1 : 0); if (v) titleAll(); }), tog('自動辨識新圖片裡的字（在這台裝置上做，不會傳出去）', LS.get('ocrOk'), v => LS.set('ocrOk', v ? 1 : null))),
+    sec('maps', 'map-pin', 'Google 地圖', Maps.ready() ? '已開啟' : '還沒開', el('p', {}, Maps.ready() ? '地點卡按「評分、營業時間、電話」就會查；☰ 選單可以把地點全部存進 Google 地圖。' : '貼上 Google 地圖的連結就是地點卡。開啟之後，卡片可以查評分、營業時間、電話，還能把地點全部存進 Google 地圖。'), row(btn(Maps.ready() ? '檢查與設定' : '開始設定', 'map-pin', () => { D.close(); Maps.open(); }, Maps.ready() ? '' : 'pri'))),
+    sec('priv', 'lock', '隱私', '只有你自己看得到', el('ul', {}, el('li', {}, '白板內容存在 Google 的 Firestore 資料庫，只有登入同一個 Google 帳號的人讀得到。'), el('li', {}, '只有你按過「建立連結」的白板或領域，有連結的人才看得到，隨時可以停止分享。'), el('li', {}, '雲端硬碟只給了「這個 App 自己上傳的檔案」的權限，它看不到你其他檔案。'), el('li', {}, 'Notion 自動更新用的是你自己 Google 帳號裡的轉接站，金鑰只存在那裡，不會放進白板或備份檔。'), el('li', {}, 'Google 地圖的金鑰也只存在轉接站。按了「評分、營業時間、電話」才會把店名送給 Google，查到的內容不會存進白板。'), el('li', {}, '卡片裡的 Google 檔案預覽，用的是這個瀏覽器目前的 Google 登入。')), tog('允許把網址傳給 mShots 拍網頁畫面', LS.get('shotOk'), v => LS.set('shotOk', v ? 1 : null)), tog('允許把網址傳給 Microlink 查網頁標題', LS.get('titleOk'), v => { LS.set('titleOk', v ? 1 : 0); if (v) titleAll(); }), tog('自動辨識新圖片裡的字（在這台裝置上做，不會傳出去）', LS.get('ocrOk'), v => LS.set('ocrOk', v ? 1 : null))),
     sec('data', 'database', '資料', `${S.boards.size} 塊白板`, row(btn('最近刪除', 'archive-restore', () => { D.close(); Bin.open(); }), btn('匯出', 'download', () => { D.close(); exportMenu(); }), btn('匯入備份檔', 'upload', () => { D.close(); importJson(); }), btn('回到之前的版本', 'history', () => { D.close(); Hist.dlg(); }), btn('清空或重設', 'trash-2', () => { D.close(); resetDlg(); }, 'dan')), u && el('div', { class: 'lb', style: 'margin-top:18px' }, '每週自動備份'), u && tog('每週把全部白板存一份到雲端硬碟', Weekly.on, async v => { const r = await Weekly.set(v); if (r === false) D.close(); }), u && el('p', { class: 'hint', style: 'margin:0' }, Weekly.c.t ? `上次備份：${fmtDate(Weekly.c.t)}（${fmtSize(Weekly.c.sz || 0)}）。固定留最近 ${Weekly.KEEP} 份，在雲端硬碟的「KM 白板自動備份」資料夾。` : `打開之後馬上存一份，之後每週一次，固定留最近 ${Weekly.KEEP} 份。要有打開白板的那一週才會備份。`), u && Weekly.on && row(btn('現在備份一次', 'hard-drive-upload', async () => { if (await webDrive()) { D.close(); Weekly.run(true); } }))),
     sec('upd', 'refresh-cw', '更新', upd, el('p', {}, '開啟時會自動檢查新版本，更新不會動到你的白板。'), row(btn(newVer ? '立即更新' : '檢查更新', 'refresh-cw', () => newVer ? WEB.update() : webUpdate(true)))),
     sec('about', 'circle-question-mark', '關於', 'KM 領域白板', el('p', {}, `KM 領域白板 ${WEB.version}`), row(el('a', { class: 'btn', href: REPO, target: '_blank', rel: 'noopener' }, icon('external-link'), '在 GitHub 看程式'), btn('怎麼用', 'circle-question-mark', () => { D.close(); openHelp(); })))] });
@@ -3984,6 +4111,8 @@ Object.assign(WEBWHY, {
   relay_login: '轉接站查不到你的登入，請把白板登出再登入一次。', relay_notyou: '這個轉接站是另一個 Google 帳號建的。請用建立它的那個帳號登入白板。',
   relay_nokey: '轉接站裡還沒有 Notion 金鑰。', relay_badkey: 'Notion 不接受這把金鑰。請確認有整段複製，開頭是 ntn_。', relay_expired: 'Notion 金鑰過期或被撤銷了，請換一把新的。',
   relay_quota: '今天問 Notion 的次數用完了，明天會自動恢復。', relay_scope: '轉接站的授權沒有給齊。請到 Apps Script 重新部署一次，出現勾選畫面時全部勾起來。',
+  relay_old: '轉接站是舊版，還不會查地圖。到設定 → Google 地圖，照步驟換成新程式。', relay_gkey: '轉接站裡還沒有 Google 地圖金鑰。', relay_gbad: '金鑰不對，請重新複製貼上一次。', relay_gquota: '今天查 Google 地圖的免費次數用完了，明天會恢復。', relay_gdown: 'Google 地圖暫時沒有回應，請晚點再試。',
+  relay_goff: '這把金鑰不能用在 Google 地圖 MCP。請用 Maps Demo Key，或在 Google Cloud 啟用「Maps Grounding Lite API」。',
   notion_404: '這把金鑰看不到這一頁。可能在另一個 Notion 工作區，或還沒分享給它。', notion_403: '這把金鑰沒有讀取內容的權限。',
 });
 WEB.relay = (() => {
@@ -3999,7 +4128,7 @@ WEB.relay = (() => {
     const ac = new AbortController(), T = setTimeout(() => ac.abort(), 80000); let r, j;
     try { r = await fetch(u, { method: 'POST', body: JSON.stringify({ ...o, t }), signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); j = await r.json(); }
     catch { throw { code: !navigator.onLine ? 'relay_offline' : ac.signal.aborted ? 'relay_slow' : 'relay_down' }; } finally { clearTimeout(T); }
-    if (!j?.ok) throw { code: 'relay_' + (j?.code || 'down'), message: j?.message }; return j;
+    if (!j?.ok) throw { code: 'relay_' + (/^maps/.test(o.op) && j?.relay < 2 ? 'old' : j?.code || 'down'), message: j?.message }; return j;
   }
   const Q = []; let qt = 0;
   const call = (p, q, b) => new Promise((ok, no) => { Q.push({ c: { p, ...(q && { q }), ...(b && { b }) }, ok, no }); qt ||= setTimeout(flush, 40); });
@@ -4090,7 +4219,9 @@ WEB.relay = (() => {
     dialog({ title: 'Notion 自動更新', wide: true, body: out, foot: [btn('重新勾選', 'refresh-cw', () => { ticks.clear(); LS.set('rw', []); out.querySelectorAll('input[type=checkbox]').forEach(i => i.checked = false); }), on() && btn('關掉自動更新', 'x', async () => { if (await confirmDlg('關掉 Notion 自動更新？', '卡片會停在現在的內容，轉接站裡的 Notion 金鑰也會刪掉。之後要再開，得重新給一次金鑰。', '關掉')) { await post({ op: 'forget' }).catch(() => { }); save(''); toast('已經關掉。Notion 那邊的金鑰也可以到 Personal access tokens（個人存取金鑰）撤銷。', null, 9000); document.querySelector('#rw')?.closest('.dlg')?.querySelector('header>.ib')?.click(); } }, 'dan')] });
     show(); if (on()) try { const h = await post({ op: 'hello' }); st.relay = true; st.key = h.key; if (h.s === 401) say(m2, why({ code: 'relay_expired' })); show(); } catch (e) { say(m1, why(e, 'Notion')); }
   }
-  return { url, on, wake, load, body, cover, keep, failed, open, get lastOk() { return lastOk; } };
+  /** Google 地圖（轉接站第 2 版才有） */
+  const maps = async (tool, a) => (await post({ op: 'maps', tool, a })).m;
+  return { url, on, wake, load, body, cover, keep, failed, open, post, maps, get lastOk() { return lastOk; } };
 })();
 setTool('select'); boot();
 }

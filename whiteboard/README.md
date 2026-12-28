@@ -13,7 +13,7 @@
 | `index.html`、`app.js`、`sw.js` | 網站實際使用的檔案（由 build.sh 產生，不要直接改） |
 | `source/src` | 白板程式 |
 | `source/web` | 線上版專用：Google 登入、Firestore 同步、雲端硬碟上傳、離線與安裝 |
-| `relay.txt` | Notion 轉接站的程式，貼進自己的 Google Apps Script 用（由 `source/web/relay.txt` 產生） |
+| `relay.txt` | 轉接站（Notion、Google 地圖）的程式，貼進自己的 Google Apps Script 用（由 `source/web/relay.txt` 產生） |
 | `rules.txt` | 資料庫規則，分享畫面的「複製規則」會讀它（由 `source/web/firestore.rules` 產生） |
 | `vendor` | Firebase SDK、PDF.js、掃條碼（ZXing）、圖片文字辨識（Tesseract，`vendor/ocr`，用到才下載） |
 
@@ -61,13 +61,26 @@
 - 每次請求都會向 Google 核對登入證明，只有轉接站主人的帳號能用
 - 只放行固定幾個讀取用的 Notion 網址，其他一律拒絕
 
+## Google 地圖（地點卡）
+
+```
+地點卡 ──店名或連結──► 自己的 Apps Script ──(地圖金鑰)──► Google 官方的地圖 MCP
+       ◄── 評分、營業時間、電話、存成清單的連結 ──
+```
+
+- 貼上 `maps.app.goo.gl` 或 `google.com/maps/place/…` 的連結就是地點卡，程式在 `source/src/14-maps.js`
+- 要轉接站第 2 版（`RELAY = 2`）；舊版會在 設定 → Google 地圖 提示怎麼換
+- 金鑰用自己的 Maps Demo Key，存在 Apps Script 的 `MAPS_KEY`，只准用三個查詢功能
+- 查到的內容只留在當下的畫面，不存進 Firestore、備份或分享；畫面會寫「資料來自 Google Maps」
+
 ## 會連到哪些外面的服務
 
 | 服務 | 什麼時候 |
 |---|---|
 | Google（登入、Firestore、雲端硬碟） | 登入之後 |
 | Microlink | 抓網頁的畫面和標題，第一次會先問；免費額度用完就停，隔天再抓 |
-| 自己的 Apps Script | 設定了 Notion 自動更新才有 |
+| 自己的 Apps Script | 設定了 Notion 自動更新或 Google 地圖才有 |
+| Google 地圖（經過自己的 Apps Script） | 在地點卡按「評分、營業時間、電話」，或把地點存進 Google 地圖時 |
 
 圖片文字辨識和掃條碼都在裝置上跑，圖片不會傳出去。
 

@@ -116,9 +116,9 @@ const titling = new Set();
 /** 同意之後，這塊白板上名稱還只是網址的卡片也一起補 */
 const titleAll = () => webTitles([...S.items.values()].filter(i => i.t === 'card' && i.kind !== 'canva' && !i.nm && !i.cq).map(i => i.id));
 async function webTitles(ids) {
-  if (S.ro || !WEB) return; const L = ids.map(get).filter(i => i?.t === 'card' && ['web', 'yt'].includes(i.kind) && !i.nm && !i.tq && !titling.has(i.id) && safeUrl(i.url) && !(i.kind === 'web' && WEB.relay.on())); if (!L.length) return; const ok = LS.get('titleOk');
+  if (S.ro || !WEB) return; const L = ids.map(get).filter(i => i?.t === 'card' && ['web', 'yt', 'gmap'].includes(i.kind) && !i.nm && !i.tq && !titling.has(i.id) && safeUrl(i.url) && !(i.kind !== 'yt' && WEB.relay.on())); if (!L.length) return; const ok = LS.get('titleOk');
   if (ok == null) { if (webTitles.ask) return; webTitles.ask = 1; setTimeout(() => toast('要自動抓網頁的真正標題嗎？會把這些網址傳給免費的 Microlink 服務。', [['好，以後都自動', () => { LS.set('titleOk', 1); titleAll(); }], ['不要', () => LS.set('titleOk', 0)]], 20000), 600); return; } if (!ok) return;
-  for (const i of L.slice(0, 20)) { titling.add(i.id); try { const m = await WEB.meta(i.url), o = get(i.id); if (o && !o.nm && m) { quiet(i.id, { tq: 1, ...(m.title ? { name: m.title.slice(0, 80) } : 0), ...(m.text && !o.ds ? { ds: m.text.slice(0, 240) } : 0) }); Preview.redraw(i.id); } } catch (e) { console.warn('title', e); if (e?.code === 'limit') { toast('今天免費抓標題的次數用完了，明天會再試。也可以自己改名稱。', null, 6000); break; } } finally { titling.delete(i.id); } }
+  for (const i of L.slice(0, 20)) { titling.add(i.id); try { const m = await WEB.meta(i.url), o = get(i.id); if (o && !o.nm && m) { quiet(i.id, { tq: 1, ...(o.kind === 'gmap' ? Maps.title(o, m.title) : { ...(m.title ? { name: m.title.slice(0, 80) } : 0), ...(m.text && !o.ds ? { ds: m.text.slice(0, 240) } : 0) }) }); Preview.redraw(i.id); } } catch (e) { console.warn('title', e); if (e?.code === 'limit') { toast('今天免費抓標題的次數用完了，明天會再試。也可以自己改名稱。', null, 6000); break; } } finally { titling.delete(i.id); } }
 }
 
 // ───────── 螢幕保持亮著 ─────────
